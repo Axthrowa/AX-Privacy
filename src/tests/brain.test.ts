@@ -8,9 +8,9 @@ import {
   MAX_DRIFT,
   parseModel,
   predict,
-  rootDomain,
   train,
 } from '../engines/brain/brain.ts';
+import { rootDomain } from '../engines/brain/root-domain.ts';
 
 const vec = (on: Record<number, number>) => {
   const f = new Array<number>(FEATURE_COUNT).fill(0);
@@ -160,6 +160,7 @@ describe('AX-Brain features', () => {
     const f = extractFeatures(el, {
       ...stickyBanner,
       currentHost: 'www.my-publisher.com',
+      currentRoot: 'my-publisher.com',
       isLateInjected: true,
     });
     expect(f).toEqual([1, 0.5, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1]);
@@ -170,7 +171,11 @@ describe('AX-Brain features', () => {
       className: 'ad-header upload',
       links: [{ href: 'https://news.example.co.uk/article' }],
     });
-    const f = extractFeatures(el, { ...stickyBanner, currentHost: 'www.example.co.uk' });
+    const f = extractFeatures(el, {
+      ...stickyBanner,
+      currentHost: 'www.example.co.uk',
+      currentRoot: 'example.co.uk',
+    });
     expect(f[2]).toBe(0);
     expect(f[10]).toBe(0);
   });

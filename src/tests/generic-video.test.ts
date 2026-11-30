@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { pruneJwConfig, stripAdBreaks } from '../engines/video/generic.ts';
+import {
+  pruneFluidOptions,
+  pruneJwConfig,
+  pruneKtFlashvars,
+  stripAdBreaks,
+} from '../engines/video/generic.ts';
 
 describe('pruneJwConfig', () => {
   it('drops the player and per-item ad schedules, nothing else', () => {
@@ -13,6 +18,34 @@ describe('pruneJwConfig', () => {
     expect(pruneJwConfig(config)).toBe(false);
     expect(pruneJwConfig(null)).toBe(false);
     expect(pruneJwConfig('x')).toBe(false);
+  });
+});
+
+describe('Fluid Player and KVS configs', () => {
+  it('empties the Fluid Player ad list and keeps the rest', () => {
+    const options = {
+      layoutControls: { fillToContainer: true },
+      vastOptions: { adList: [{ roll: 'preRoll', vastTag: 'https://ads.example/vast' }] },
+    };
+    expect(pruneFluidOptions(options)).toBe(true);
+    expect(options).toEqual({
+      layoutControls: { fillToContainer: true },
+      vastOptions: { adList: [] },
+    });
+    expect(pruneFluidOptions(options)).toBe(false);
+    expect(pruneFluidOptions({})).toBe(false);
+  });
+
+  it('drops the KVS adv_* flashvars only', () => {
+    const vars = {
+      video_url: 'v.mp4',
+      adv_pre_vast: 'https://ads.example/vast',
+      adv_pause_src: 'x',
+    };
+    expect(pruneKtFlashvars(vars)).toBe(true);
+    expect(vars).toEqual({ video_url: 'v.mp4' });
+    expect(pruneKtFlashvars(vars)).toBe(false);
+    expect(pruneKtFlashvars(null)).toBe(false);
   });
 });
 

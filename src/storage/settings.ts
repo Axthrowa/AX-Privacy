@@ -10,6 +10,7 @@ import type {
   VideoSettings,
 } from '../shared/types.ts';
 import { isValidSite, siteList } from '../shared/site.ts';
+import { isDefaultLevel, LEVEL_LAYERS } from '../shared/site-level.ts';
 import { channelList, DEFAULT_SPONSOR_MODES, sponsorModes } from '../shared/sponsor.ts';
 
 const KEY = 'settings';
@@ -26,7 +27,7 @@ const ADDED_IN_V3 = [
 const ADDED_IN_V4 = ['ublock-resource-abuse'];
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  version: 4,
+  version: 5,
   autoUpdateLists: true,
   pauseUntil: {},
   enabled: true,
@@ -59,7 +60,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     markSponsored: true,
     hideSponsored: false,
     autoSkipAds: true,
-    genericPlayers: false,
+    genericPlayers: true,
     nocookieEmbeds: false,
     adMute: false,
     adSpeedUp: false,
@@ -71,6 +72,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   shields: { cosmetic: true, popups: true },
   matrix: { on: false, rules: [] },
   siteProfiles: {},
+  defaultLevel: 'full',
 };
 
 export const DEFAULT_SITE_PROFILE: SiteProfile = {
@@ -179,8 +181,11 @@ export function normalizeSettings(raw: unknown): Settings {
       : typeof r.customCosmetic === 'string'
         ? r.customCosmetic
         : '';
+  const video = normalizeVideo(r.video);
+  // Version 5 turned the player layer on for everyone; it was an opt-in beta before.
+  if (typeof r.version === 'number' && r.version < 5) video.genericPlayers = true;
   return {
-    version: 4,
+    version: 5,
     autoUpdateLists: bool(r.autoUpdateLists, d.autoUpdateLists),
     pauseUntil: Object.fromEntries(
       Object.entries(record(r.pauseUntil)).filter(
@@ -198,7 +203,7 @@ export function normalizeSettings(raw: unknown): Settings {
     userLists: normalizeUserLists(r.userLists),
     isBrave: typeof r.isBrave === 'boolean' ? r.isBrave : null,
     privacy: normalizePrivacy(r.privacy),
-    video: normalizeVideo(r.video),
+    video,
     theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : d.theme,
     shields: {
       cosmetic: bool(record(r.shields).cosmetic, d.shields.cosmetic),
@@ -213,6 +218,7 @@ export function normalizeSettings(raw: unknown): Settings {
         : [],
     },
     siteProfiles: normalizeProfiles(r.siteProfiles),
+    defaultLevel: isDefaultLevel(r.defaultLevel) ? r.defaultLevel : 'full',
   };
 }
 
@@ -227,13 +233,20 @@ export const PROFILE_KEYS: readonly (keyof SiteProfile)[] = [
   'brain',
 ];
 
-/** All-on profiles are dropped so storage stays small. */
+/** What a site without its own profile gets: everything, minus what the default level leaves out. */
+export const defaultProfile = (s: Pick<Settings, 'defaultLevel'>): SiteProfile => ({
+  ...DEFAULT_SITE_PROFILE,
+  ...LEVEL_LAYERS[s.defaultLevel],
+});
+
+/** A profile equal to the default is dropped: the site then follows the default level. */
 export function mergedProfile(
   current: SiteProfile | undefined,
   patch: Partial<SiteProfile>,
+  base: SiteProfile = DEFAULT_SITE_PROFILE,
 ): SiteProfile | null {
-  const next = { ...DEFAULT_SITE_PROFILE, ...current, ...patch };
-  return PROFILE_KEYS.some((k) => !next[k]) ? next : null;
+  const next = { ...base, ...current, ...patch };
+  return PROFILE_KEYS.some((k) => next[k] !== base[k]) ? next : null;
 }
 
 function normalizeProfiles(raw: unknown): Record<string, SiteProfile> {
@@ -244,7 +257,8 @@ function normalizeProfiles(raw: unknown): Record<string, SiteProfile> {
     const p = v as Record<string, unknown>;
     const profile: SiteProfile = { ...DEFAULT_SITE_PROFILE };
     for (const k of PROFILE_KEYS) if (typeof p[k] === 'boolean') profile[k] = p[k];
-    if (PROFILE_KEYS.some((k) => !profile[k])) out[site] = profile;
+    // An all-on profile is kept: under the optimal default it means "full on this site".
+    out[site] = profile;
   }
   return out;
 }

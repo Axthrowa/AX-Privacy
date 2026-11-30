@@ -1,6 +1,6 @@
 import AutoConsent, { type BackgroundMessage } from '@duckduckgo/autoconsent';
 import { CONSENT_EVAL_EVENT, CONSENT_RESULT_EVENT, initResponse } from '../shared/consent.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 
 declare global {
   var __axConsentRules: string | undefined;

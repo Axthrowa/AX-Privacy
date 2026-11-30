@@ -145,16 +145,16 @@ export function Video({
 
       <Toggle
         label={L(
-          'Diğer sitelerdeki oynatıcılarda reklamları kaldır (beta)',
-          'Remove ads in players on other sites (beta)',
+          'Diğer sitelerdeki oynatıcılarda reklamları kaldır',
+          'Remove ads in players on other sites',
         )}
         checked={video.genericPlayers}
         onChange={(on) => set({ genericPlayers: on })}
       />
       <p className="note">
         {L(
-          'Haber, dizi ve film sitelerindeki JW Player, hls.js, Shaka, dash.js ve Video.js oynatıcıları için. Yalnızca sayfada bu oynatıcılardan biri görülünce devreye girer: JW Player’ın reklam planı silinir, HLS oynatma listesinde reklam arası olarak işaretlenen parçalar çıkarılır, ayrı oynatılan ön reklam videosu sessize alınıp sonuna sarılır. FreeWheel ve SpotX reklam isteklerine “reklam yok” yanıtı verilir. Netflix, Disney+ gibi şifreli akışlara dokunulmaz. Beta: bir sitede video bozulursa o siteyi duraklatın veya bunu kapatın.',
-          'For JW Player, hls.js, Shaka, dash.js and Video.js players on news, series and film sites. It only wakes up once one of these players shows up on the page: JW Player’s ad schedule is removed, segments marked as an ad break in an HLS playlist are dropped, and a separately played pre-roll is muted and wound to its end. FreeWheel and SpotX ad requests get a “no ads” answer. Encrypted streams such as Netflix or Disney+ are not touched. Beta: if video breaks on a site, pause that site or turn this off.',
+          'JW Player, hls.js, Shaka, dash.js, Video.js, Fluid Player ve KVS oynatıcıları için. Yalnızca sayfada bu oynatıcılardan biri görülünce devreye girer: oynatıcının reklam planı silinir, HLS oynatma listesinde reklam arası olarak işaretlenen parçalar çıkarılır, ayrı oynatılan ön reklam videosu sessize alınıp sonuna sarılır. Reklam sunucularının VAST/VMAP isteklerine “reklam yok” yanıtı verilir, böylece video beklemeden başlar. Netflix, Disney+ gibi şifreli akışlara dokunulmaz. Bir sitede video bozulursa o siteyi duraklatın veya bunu kapatın.',
+          'For JW Player, hls.js, Shaka, dash.js, Video.js, Fluid Player and KVS players. It only wakes up once one of these players shows up on the page: the player’s ad schedule is removed, segments marked as an ad break in an HLS playlist are dropped, and a separately played pre-roll is muted and wound to its end. Ad servers’ VAST/VMAP requests get a “no ads” answer, so the video starts without waiting. Encrypted streams such as Netflix or Disney+ are not touched. If video breaks on a site, pause that site or turn this off.',
         )}
       </p>
 

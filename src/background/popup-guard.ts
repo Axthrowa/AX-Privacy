@@ -84,6 +84,17 @@ export function installPopupGuard(
   const onNav = (d: { tabId: number; frameId: number; url: string }) => {
     if (d.frameId === 0) void check(load, d.tabId, d.url, onPopup);
   };
+  // A page-opened tab whose address the rules blocked would stay open on an error page: close it.
+  const onError = (d: { tabId: number; frameId: number; url: string; error: string }) => {
+    if (d.frameId !== 0 || !d.error.includes('BLOCKED_BY_CLIENT')) return;
+    void (async () => {
+      if (!(await isPagePopup(d.tabId))) return;
+      pending.delete(d.tabId);
+      const incognito = await isPrivateTab(d.tabId);
+      await chrome.tabs.remove(d.tabId).catch(() => undefined);
+      onPopup?.(d.url, incognito);
+    })();
+  };
   // Navigation events fire for every page; they are watched only while a new tab is in question.
   let watching: ReturnType<typeof setTimeout> | null = null;
   const watch = () => {
@@ -91,12 +102,14 @@ export function installPopupGuard(
     else {
       chrome.webNavigation.onBeforeNavigate.addListener(onNav);
       chrome.webNavigation.onCommitted.addListener(onNav);
+      chrome.webNavigation.onErrorOccurred.addListener(onError);
     }
     watching = setTimeout(() => {
       watching = null;
       pending.clear();
       chrome.webNavigation.onBeforeNavigate.removeListener(onNav);
       chrome.webNavigation.onCommitted.removeListener(onNav);
+      chrome.webNavigation.onErrorOccurred.removeListener(onError);
     }, WINDOW_MS);
   };
   installRedirectGuard(load, onPopup);

@@ -7,7 +7,7 @@ import {
   extractFeatures,
   FEATURE_COUNT,
   predict,
-  rootDomain,
+  otherSite,
   sigmoid,
   type BrainModel,
   type FeatureContext,
@@ -133,7 +133,7 @@ export function extractRichFeatures(el: Element, ctx: RichContext = {}): number[
       ? 1
       : 0;
 
-  const root = rootDomain(ctx.currentHost ?? '');
+  const root = ctx.currentRoot ?? ctx.currentHost ?? '';
   const links = [...el.querySelectorAll<HTMLAnchorElement>('a[href]')];
   if (el.tagName === 'A' && el.hasAttribute('href')) links.push(el as HTMLAnchorElement);
   let cross = 0;
@@ -141,8 +141,7 @@ export function extractRichFeatures(el: Element, ctx: RichContext = {}): number[
   for (const a of links) {
     const href = a.href || '';
     try {
-      const target = rootDomain(new URL(href, 'http://localhost').hostname);
-      if (root && target && target !== root) cross++;
+      if (otherSite(new URL(href, 'http://localhost').hostname, root)) cross++;
     } catch {
       // Unparseable href: not evidence either way.
     }
@@ -159,8 +158,8 @@ export function extractRichFeatures(el: Element, ctx: RichContext = {}): number[
     const src = (fr.getAttribute('src') ?? '').toLowerCase();
     if (!src) continue;
     try {
-      const target = rootDomain(new URL(src, 'http://localhost').hostname);
-      if (root && target && target !== 'localhost' && target !== root) f[26] = 1;
+      const target = new URL(src, 'http://localhost').hostname;
+      if (target !== 'localhost' && otherSite(target, root)) f[26] = 1;
     } catch {
       // Unparseable src.
     }

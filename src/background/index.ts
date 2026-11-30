@@ -6,7 +6,6 @@ import {
   isProtected,
   moduleOn,
   newFpSeed,
-  sitesOff,
 } from '../engines/core/control.ts';
 import { parseMessage, senderKind, type Reply } from '../shared/messages.ts';
 import type { ConsentReport, Settings, YoutubeWarnings } from '../shared/types.ts';
@@ -15,7 +14,12 @@ import { exportSettings, importSettings, loadSettings, saveSettings } from '../s
 import { parseStatsDump, StatsRecorder } from './stats.ts';
 import { clearCosmeticCache, cosmeticDom, cosmeticStart } from './cosmetic.ts';
 import { SCRIPTLET_DELTA_KEY, updateBuiltinLists } from './list-updates.ts';
-import { analyzeUrl, assessRisk, loginBlockers } from '../engines/security/heuristics.ts';
+import {
+  analyzeUrl,
+  assessRisk,
+  loginBlockers,
+  passwordTarget,
+} from '../engines/security/heuristics.ts';
 import { loginBrandMismatch } from '../engines/security/page-checks.ts';
 import {
   applyFilters,
@@ -81,7 +85,7 @@ const startLearning = () =>
     () =>
       (learnGate ??= loadSettings().then((s) => ({
         on: s.enabled && s.shields.cosmetic,
-        skip: new Set([...sitesOff(s, 'brain'), ...sitesOff(s, 'network')]),
+        allows: (site: string) => moduleOn(s, site, 'brain') && moduleOn(s, site, 'network'),
       }))),
     () => void inQueue(async () => apply(await loadSettings())),
   );
@@ -110,22 +114,48 @@ function scriptsKey(scripts: chrome.scripting.RegisteredContentScript[]): string
   );
 }
 
+/** Address of each tab's page, without the fragment: a same-page link is not a new page. */
+const pageUrls = new Map<number, string>();
+const withoutHash = (url: string) => url.split('#')[0] ?? url;
+
+/**
+ * Starts the badge's block count over. The browser does that on a real page load, but not when a
+ * site such as YouTube switches pages by script, so the count would grow video after video.
+ */
+async function resetBlockCount(tabId: number): Promise<void> {
+  // The count cannot be read without an extra permission; the browser stops a decrement at 0.
+  await chrome.declarativeNetRequest.setExtensionActionOptions?.({
+    tabUpdate: { tabId, increment: -1_000_000_000 },
+  });
+}
+
 const onTabUpdated = (_tabId: number, change: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => {
   if (change.url !== undefined || change.status === 'loading') {
     void loadSettings().then((s) => setBadge(s, tab));
   }
 };
+// The badge always has work: OFF on paused sites, "!" on fake-looking addresses, and the block
+// count to restart. Registered at the top so the event can wake the worker.
+chrome.tabs.onUpdated.addListener(onTabUpdated);
+const WEB = { url: [{ schemes: ['http', 'https'] }] };
+chrome.webNavigation.onCommitted.addListener((d) => {
+  if (d.frameId === 0) pageUrls.set(d.tabId, withoutHash(d.url));
+}, WEB);
+// A page that changed its address by script (pushState): a new page for the user, not for the
+// browser's count.
+chrome.webNavigation.onHistoryStateUpdated.addListener((d) => {
+  if (d.frameId !== 0) return;
+  const page = withoutHash(d.url);
+  const before = pageUrls.get(d.tabId);
+  pageUrls.set(d.tabId, page);
+  if (before !== undefined && before !== page) void resetBlockCount(d.tabId).catch(() => undefined);
+}, WEB);
+chrome.tabs.onRemoved.addListener((tabId) => pageUrls.delete(tabId));
 
 /** Events that fire on every navigation are subscribed only when something will use them. */
 function syncListeners(s: Settings): void {
   setTabReports(reports, s.enabled && s.privacy.detailedReports);
   syncSiteDataCleanup(s, loadSettings);
-  const badgeNeeded = !s.enabled || s.pausedSites.length > 0;
-  if (badgeNeeded && !chrome.tabs.onUpdated.hasListener(onTabUpdated)) {
-    chrome.tabs.onUpdated.addListener(onTabUpdated);
-  } else if (!badgeNeeded) {
-    chrome.tabs.onUpdated.removeListener(onTabUpdated);
-  }
 }
 
 /** Session storage is emptied when the browser closes, so each browser run gets a new seed. */
@@ -382,8 +412,12 @@ const route = createRouter({
     const url = (await chrome.tabs.get(tabId)).url;
     if (url) await reports.miner(tabId, url, stopped);
   },
-  passwordElsewhere: async (tabId, host) =>
-    reports.passwordElsewhere(tabId, host, (await chrome.tabs.get(tabId)).url),
+  passwordElsewhere: async (tabId, host) => {
+    const { url } = await chrome.tabs.get(tabId);
+    if (url && passwordTarget(url, `https://${host}/`)) {
+      await reports.passwordElsewhere(tabId, host, url);
+    }
+  },
   insecurePassword: async (tabId) =>
     reports.insecurePassword(tabId, (await chrome.tabs.get(tabId)).url),
   embedsLoaded,

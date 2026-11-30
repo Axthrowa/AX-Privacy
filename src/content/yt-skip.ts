@@ -1,6 +1,6 @@
 import { YOUTUBE_AD_SELECTOR } from '../engines/video/ad-state.ts';
 import { matchingDuration, segmentAt, videoIdFrom } from '../engines/video/sponsorblock.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 import { L } from '../shared/i18n.ts';
 import { channelKey, SPONSOR_LABELS } from '../shared/sponsor.ts';
 import type { PlanSegment } from '../shared/types.ts';

@@ -3,9 +3,9 @@
 import {
   isSupportScam,
   loginBrandMismatch,
-  passwordTarget,
+  SENSITIVE_FIELDS,
 } from '../engines/security/page-checks.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 import { blockLogin } from './login-guard.ts';
 
 // Isolated-world half of miner-guard.ts: passes its verdict to the background, once per frame.
@@ -62,8 +62,10 @@ function claimedName(): string {
     )
     .slice(0, 3)
     .map((img) => `${img.alt} ${img.src.split('/').pop() ?? ''}`);
+  // A news article's title names whoever the news is about, not the site.
+  const article = meta('meta[property="og:type"]') === 'article';
   return [
-    document.title,
+    article ? '' : document.title,
     meta('meta[property="og:site_name"]'),
     meta('meta[name="application-name"]'),
     ...logos,
@@ -74,7 +76,8 @@ function claimedName(): string {
 
 // Sign-in on a fake-looking site (lookalike or fake government address, a page dressed as a brand
 // it is not on) is stopped. Asked only on pages with a password field, so others never wake the
-// worker; at load too, because password managers fill fields without focusing them. Every frame:
+// worker; card and ID number fields count too, since fake refund pages ask for those. At load too,
+// because password managers fill fields without focusing them. Every frame:
 // a sign-in form inside an iframe is locked in place.
 {
   let checked = false;
@@ -91,12 +94,12 @@ function claimedName(): string {
   addEventListener(
     'focusin',
     (e) => {
-      if (e.target instanceof HTMLInputElement && e.target.type === 'password') check();
+      if (e.target instanceof HTMLInputElement && e.target.matches(SENSITIVE_FIELDS)) check();
     },
     true,
   );
   const early = () => {
-    if (document.querySelector('input[type="password"]')) check();
+    if (document.querySelector(SENSITIVE_FIELDS)) check();
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', early, { once: true });
@@ -111,9 +114,16 @@ if (window === window.top) {
     (e) => {
       const field = e.target;
       if (reported || !(field instanceof HTMLInputElement) || field.type !== 'password') return;
-      const action = field.form?.getAttribute('action');
-      const host = action ? passwordTarget(location.href, field.form?.action ?? '') : null;
-      if (!host) return;
+      if (!field.form?.getAttribute('action')) return;
+      // Another host only; the background tells another site from a subdomain of this one.
+      let host = '';
+      try {
+        const target = new URL(field.form.action);
+        if (target.protocol === 'http:' || target.protocol === 'https:') host = target.hostname;
+      } catch {
+        return;
+      }
+      if (!host || host === location.hostname) return;
       reported = true;
       void send('security/passwordElsewhere', { host }).catch(() => undefined);
     },

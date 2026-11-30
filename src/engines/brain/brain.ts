@@ -1,5 +1,3 @@
-import { parse } from 'tldts';
-
 /**
  * AX-Brain: a 100% local, dependency-free logistic model that scores DOM candidates as ads.
  * Ported from the v4 JS line; model shape, calibration and feature order are unchanged so
@@ -128,11 +126,13 @@ export interface Prediction {
   rawScore: number;
 }
 
-/** Registrable domain (eTLD+1) of a hostname, the hostname itself when it has none. */
-export function rootDomain(hostname: string): string {
-  const host = hostname.trim().toLowerCase();
-  if (!host) return '';
-  return parse(host, { allowPrivateDomains: true }).domain ?? host;
+/**
+ * Whether `host` belongs to another site than `root`, the page's registrable domain: neither
+ * `root` nor one of its subdomains. Empty values are never another site.
+ */
+export function otherSite(host: string, root: string): boolean {
+  const h = host.toLowerCase();
+  return root !== '' && h !== '' && h !== root && !h.endsWith(`.${root}`);
 }
 
 export function createDefaultModel(): BrainModel {
@@ -246,6 +246,8 @@ export function train(
 
 export interface FeatureContext {
   currentHost?: string;
+  /** Registrable domain of the page ("example.co.uk"); the host itself when not given. */
+  currentRoot?: string;
   computedStyle?: Pick<CSSStyleDeclaration, 'position' | 'zIndex' | 'opacity' | 'backgroundColor'>;
   rect?: Pick<DOMRect, 'width' | 'height' | 'top' | 'left' | 'right' | 'bottom'>;
   viewport?: { width: number; height: number };
@@ -255,7 +257,7 @@ export interface FeatureContext {
 /** 12-element feature vector for a DOM candidate; see FEATURE_NAMES for the order. */
 export function extractFeatures(el: Element, context: FeatureContext = {}): number[] {
   const f: number[] = new Array<number>(FEATURE_COUNT).fill(0);
-  const currentRoot = rootDomain(context.currentHost ?? '');
+  const currentRoot = context.currentRoot ?? context.currentHost ?? '';
   const style = context.computedStyle ?? getComputedStyle(el);
   const pos = style.position;
   const isFixed = pos === 'fixed';
@@ -279,8 +281,7 @@ export function extractFeatures(el: Element, context: FeatureContext = {}): numb
     try {
       const u = new URL(href, 'http://localhost');
       if (u.protocol.startsWith('http')) {
-        const target = rootDomain(u.hostname);
-        if (currentRoot && target && currentRoot !== target) hasCross = true;
+        if (otherSite(u.hostname, currentRoot)) hasCross = true;
         if (AD_LINK_PARAMS.test(href) || AD_LINK_PATHS.test(href)) hasCross = true;
       }
     } catch {

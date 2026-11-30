@@ -6,14 +6,24 @@
  */
 
 /** Globals the players set; the layer wakes up only when one of them appears. */
-export const PLAYER_GLOBALS = ['jwplayer', 'Hls', 'shaka', 'dashjs', 'videojs'] as const;
+export const PLAYER_GLOBALS = [
+  'jwplayer',
+  'Hls',
+  'shaka',
+  'dashjs',
+  'videojs',
+  'fluidPlayer',
+  'kt_player',
+] as const;
 
 /**
- * Ad (VAST) requests of the two server-side ad networks most web players use besides Google's:
- * FreeWheel and SpotX. Google IMA already gets a stand-in script from the lists.
+ * Ad (VAST/VMAP) requests: FreeWheel and SpotX, and any ad server's `/vast`, `/vast.php`,
+ * `/vast.xml`, `/vmap` ... endpoint. Matched for XMLHttpRequest and fetch only, so a player's own
+ * VAST library (a script such as videojs.vast.vpaid.js) still loads. Google IMA already gets a
+ * stand-in script from the lists.
  */
 export const VAST_REQUEST_REGEX =
-  '^https?://[a-z0-9.-]*\\.(?:fwmrm\\.net/ad/g/1|spotxchange\\.com/vast/)';
+  '^https?://(?:[a-z0-9.-]*\\.(?:fwmrm\\.net/ad/g/1|spotxchange\\.com/vast/)|[^?#]*/(?:vast|vmap)[0-9]?(?:\\.php|\\.xml|\\.aspx)?(?:[/?#]|$))';
 
 /** Containers players put their ad <video> in, while the ad plays. */
 export const AD_VIDEO_SELECTOR = [
@@ -39,6 +49,23 @@ export function pruneJwConfig(config: unknown): boolean {
     }
   }
   return changed;
+}
+
+/** Fluid Player, `fluidPlayer(target, options)`: its ads are `options.vastOptions.adList`. */
+export function pruneFluidOptions(options: unknown): boolean {
+  if (!isObj(options) || !isObj(options.vastOptions)) return false;
+  const v = options.vastOptions;
+  if (!Array.isArray(v.adList) || v.adList.length === 0) return false;
+  v.adList = [];
+  return true;
+}
+
+/** KVS player, `kt_player(id, swf, width, height, flashvars)`: its ads are the `adv_*` flashvars. */
+export function pruneKtFlashvars(vars: unknown): boolean {
+  if (!isObj(vars)) return false;
+  const ads = Object.keys(vars).filter((k) => k.startsWith('adv_'));
+  for (const k of ads) Reflect.deleteProperty(vars, k);
+  return ads.length > 0;
 }
 
 const isAdDaterange = (row: string) =>

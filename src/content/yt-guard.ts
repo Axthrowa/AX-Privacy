@@ -1,4 +1,4 @@
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 import { YT_BACKOFF_KEY, YT_DATA } from '../engines/video/youtube.ts';
 
 // YouTube, with ad removal on. If YouTube shows its "ad blockers are not allowed" warning, this tab

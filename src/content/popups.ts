@@ -3,6 +3,7 @@ import {
   callersOf,
   isForeignPopup,
   isScriptLink,
+  isTabUnder,
   shouldBlockOpen,
 } from '../engines/popup/click.ts';
 import { decoy } from '../engines/popup/decoy.ts';
@@ -15,6 +16,7 @@ import { allowsNotificationPrompt, isAdServiceWorker, rateLimiter } from '../eng
 const guarded = new WeakSet<Window>();
 let armedUntil = 0;
 let clickedHref: string | null = null;
+let clickedNewTab = false;
 let overlay = false;
 let onControl = false;
 
@@ -78,6 +80,22 @@ function hidesPlayer(link: Element, x: number, y: number): boolean {
   );
 }
 
+/** Opens the clicked link here, and stops the ad redirect the script sends this tab to next. */
+function keepTab(dest: string): void {
+  const until = Date.now() + POPUP_ARM_MS;
+  const doc = (u: string) => u.split('#')[0];
+  location.assign(dest);
+  // Firefox has no Navigation API: a timer then makes the link the last navigation.
+  if (!window.navigation) {
+    setTimeout(() => location.assign(dest));
+    return;
+  }
+  window.navigation.addEventListener('navigate', (e) => {
+    if (Date.now() < until && e.cancelable && doc(e.destination.url) !== doc(dest))
+      e.preventDefault();
+  });
+}
+
 function guard(win: Window): void {
   if (guarded.has(win)) return;
   let native: typeof win.open;
@@ -88,7 +106,18 @@ function guard(win: Window): void {
   }
   const hooked = function (url?: string | URL, target?: string, features?: string) {
     const dest = url instanceof URL ? url.href : String(url ?? '');
+    // `_self` and the like navigate this window: no new tab, nothing to block.
+    const sameWindow = target !== undefined && target !== '' && !opensNewTab(target);
+    if (sameWindow) return native(url, target, features);
     if (isAdWindow(dest)) return decoy();
+    if (
+      window === top &&
+      Date.now() < armedUntil &&
+      isTabUnder(location.href, dest, clickedHref, clickedNewTab)
+    ) {
+      keepTab(dest);
+      return decoy();
+    }
     return native(url, target, features);
   };
   hooked.toString = () => native.toString();
@@ -160,6 +189,7 @@ function arm(e: MouseEvent): void {
   const href = link instanceof HTMLAnchorElement ? link.href : null;
   const scriptLink = href !== null && isScriptLink(location.href, href);
   clickedHref = scriptLink ? null : href;
+  clickedNewTab = link instanceof HTMLAnchorElement && opensNewTab(link.getAttribute('target'));
   onControl = scriptLink || isControl(e.target);
   overlay =
     link instanceof HTMLAnchorElement &&

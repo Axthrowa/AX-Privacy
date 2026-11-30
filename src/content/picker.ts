@@ -1,7 +1,8 @@
 import { similarSelector, uniqueSelector } from '../engines/adblock/picker-selector.ts';
 import { L } from '../shared/i18n.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 import { extractFeatures } from '../engines/brain/brain.ts';
+import { rootDomain } from '../engines/brain/root-domain.ts';
 
 // Injected into the top frame only when the user asks, from the popup. Nothing here runs otherwise.
 // Same-origin frames are reached through the top page's DOM; other origins stay one box.
@@ -299,7 +300,10 @@ function save(): void {
   saveButton.disabled = true;
   let features: number[] | undefined;
   try {
-    features = extractFeatures(picked, { currentHost: location.hostname });
+    features = extractFeatures(picked, {
+      currentHost: location.hostname,
+      currentRoot: rootDomain(location.hostname),
+    });
   } catch {
     // Learning is a bonus; the rule is still saved without it.
   }
@@ -327,4 +331,8 @@ for (const w of listened) {
   for (const t of SWALLOWED) w.addEventListener(t, swallow, true);
 }
 document.documentElement.append(host);
+// Started from the toolbar, the page has no keyboard focus yet: without this Esc does nothing
+// until something is picked.
+window.focus();
+cancelButton.focus();
 self.__nexusPickerStop = stop;

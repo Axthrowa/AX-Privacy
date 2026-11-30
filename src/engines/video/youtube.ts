@@ -5,6 +5,7 @@ import YT from './youtube-ads.json' with { type: 'json' };
  * kept in a JSON file so a renamed field is fixed by editing data and shipped with the next build.
  * - playerKeys: player response fields that schedule ads; the video never depends on them.
  * - xhrPaths: API paths whose XMLHttpRequest responses carry a player response.
+ * - telemetryPaths: usage pings the privacy lists block; answered in the page, never sent.
  * - skipButtons, blockerWarning: the player's "Skip" button and the ad blocker warning.
  * - cardContainers / cardAdMarkers / cardNested: feed cards that hold an ad component.
  */

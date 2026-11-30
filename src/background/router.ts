@@ -5,7 +5,7 @@ import type { NanoAvailability, NanoQuestion } from './nano.ts';
 import { pickedRule } from '../filters/custom.ts';
 import { moduleOn } from '../engines/core/control.ts';
 import { planFor } from '../engines/video/sponsorblock.ts';
-import { mergedProfile } from '../storage/settings.ts';
+import { defaultProfile, mergedProfile } from '../storage/settings.ts';
 import { LEVEL_LAYERS } from '../shared/site-level.ts';
 import { BUILTIN_IDS } from '../filters/catalog.ts';
 import {
@@ -29,6 +29,7 @@ import type {
   YoutubeWarnings,
 } from '../shared/types.ts';
 import { siteKey } from '../shared/url.ts';
+import { rootDomain } from '../engines/brain/root-domain.ts';
 import { isValidListUrl } from '../storage/settings.ts';
 
 export const MAX_USER_LISTS = 20;
@@ -224,7 +225,11 @@ export function createRouter(deps: RouterDeps) {
           );
           // 'off' keeps the layers as they were, so turning the site back on restores them.
           if (msg.level === 'off') return { ...s, pausedSites, pauseUntil };
-          const merged = mergedProfile(s.siteProfiles[msg.site], LEVEL_LAYERS[msg.level]);
+          const merged = mergedProfile(
+            s.siteProfiles[msg.site],
+            LEVEL_LAYERS[msg.level],
+            defaultProfile(s),
+          );
           const { [msg.site]: old, ...others } = s.siteProfiles;
           void old;
           const siteProfiles = merged ? { ...others, [msg.site]: merged } : others;
@@ -232,7 +237,7 @@ export function createRouter(deps: RouterDeps) {
         }, 'control');
       case 'site/setProfile':
         return update((s) => {
-          const merged = mergedProfile(s.siteProfiles[msg.site], msg.profile);
+          const merged = mergedProfile(s.siteProfiles[msg.site], msg.profile, defaultProfile(s));
           if (merged) return { ...s, siteProfiles: { ...s.siteProfiles, [msg.site]: merged } };
           return {
             ...s,
@@ -241,6 +246,8 @@ export function createRouter(deps: RouterDeps) {
             ),
           };
         }, 'control');
+      case 'settings/setDefaultLevel':
+        return update((s) => ({ ...s, defaultLevel: msg.level }), 'control');
       case 'env/brave':
         return update((s) => ({ ...s, isBrave: msg.isBrave }), 'control');
       case 'rules/setCustom':
@@ -460,9 +467,16 @@ export function createRouter(deps: RouterDeps) {
         if (!moduleOn(s, site, 'network') || !moduleOn(s, site, 'brain')) return null;
         if (site && (await deps.brainPausedUntil(site)) !== null) return null;
         const nano = await deps.brainNano();
+        let root = '';
+        try {
+          root = rootDomain(new URL(ctx.url).hostname);
+        } catch {
+          // An address without a host: every link then counts as another site's.
+        }
         return {
           model: await deps.brainModel(),
           nano: nano.on && nano.availability === 'available',
+          root,
         };
       }
       case 'brain/ask': {
@@ -471,7 +485,8 @@ export function createRouter(deps: RouterDeps) {
         if (!moduleOn(s, site, 'network') || !moduleOn(s, site, 'brain')) return null;
         return deps.brainAsk({
           text: msg.text,
-          hosts: msg.hosts,
+          // The page sends hosts; the prompt names their sites.
+          hosts: [...new Set(msg.hosts.map(rootDomain))],
           width: msg.width,
           height: msg.height,
         });

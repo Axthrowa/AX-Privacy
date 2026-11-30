@@ -7,6 +7,8 @@ export type { StatsView };
 
 export type Theme = 'dark' | 'light';
 
+export type DefaultLevel = 'optimal' | 'full';
+
 export interface SiteProfile {
   /** Network + cosmetic filters initiated by this site. Off does not lift page (document) blocks. */
   network: boolean;
@@ -147,7 +149,7 @@ export interface ShieldSettings {
 }
 
 export interface Settings {
-  version: 4;
+  version: 5;
   /** Sites paused for a while, to the time the pause ends. Paused sites without one stay paused. */
   pauseUntil: Record<string, number>;
   /** Download newer versions of the packaged lists every 12 hours. */
@@ -170,8 +172,10 @@ export interface Settings {
   shields: ShieldSettings;
   /** Advanced mode: dynamic filtering rules `site target type action` (engines/core/matrix.ts). */
   matrix: { on: boolean; rules: string[] };
-  /** Per-site module switches. Missing site = all on. Paused sites override this. */
+  /** Per-site module switches. Missing site = the default level. Paused sites override this. */
   siteProfiles: Record<string, SiteProfile>;
+  /** Level of every site without its own profile: 'full' adds generic hiding and AX-Brain. */
+  defaultLevel: DefaultLevel;
 }
 
 export interface HostReport {

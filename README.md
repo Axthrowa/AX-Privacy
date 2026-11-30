@@ -33,18 +33,19 @@ Chromium tabanlı tarayıcılar (Brave, Chrome, Edge) ve Firefox için Manifest 
 - URL takip parametresi temizleme, üçüncü taraf çerez silme, çerez bildirimi reddi, WebRTC IP sızıntısı koruması, parmak izi gürültüsü.
 - Profiller: Dengeli, Sıkı ve Paranoyak (üçüncü taraf betikler engellenir, site başına izin popup'tan).
 - Taklit alan adı ve başka alfabe harfli adres (homograph) uyarısı; sahte görünen adreste simgede kırmızı "!".
-- Resmi devlet sitesi tanıma (gov.tr, gov.uk, .gov, gouv.fr ...) ve sahte devlet adresi uyarısı.
-- Sahte sitede giriş engeli: şifre alanı kilitlenir, form gönderilmez; kullanıcı isterse o site için açar.
+- Resmi site tanıma: devlet (gov.tr, bel.tr, gov.uk, .gov, gouv.fr ...), okul ve üniversite (edu.tr, k12.tr) ve Türkiye'deki bankaların gerçek alan adları. Sahte devlet ve kurum adresi uyarısı.
+- Sahte sitede giriş engeli: şifre, kart, tek kullanımlık kod ve TC Kimlik No alanları kilitlenir, form gönderilmez; kullanıcı isterse o site için açar.
 
 ### Video
 
 - YouTube: oynatıcı yanıtlarından reklam alanlarını siler, sızan reklamı atlar; isteğe bağlı SponsorBlock.
 - Twitch reklam akışı kalkanı.
+- Diğer oynatıcılar (JW Player, hls.js, Shaka, dash.js, Video.js, Fluid Player, KVS): reklam planı silinir, VAST/VMAP isteklerine "reklam yok" yanıtı verilir.
 - Türk yayın sitelerinde video reklam isteklerinin canlı denetimi: `e2e/tr-video-check.ts` (son sonuç [docs/tr-video-check.json](docs/tr-video-check.json)).
 
 ### Arayüz
 
-- Popup: site duraklatma, genel kalkan anahtarları, sayfa raporu ve adım adım "siteyi düzelt" sihirbazı.
+- Popup: tüm siteler için Optimal / Tam koruma seçimi ve her site için ayrı seviye (Kapalı, Temel, Optimal, Tam), site duraklatma, genel kalkan anahtarları, sayfa raporu ve adım adım "siteyi düzelt" sihirbazı.
 - Panel: genel bakış (engellenen istek, tasarruf edilen veri ve süre tahmini), listeler (bölge ve son güncelleme), gizlilik, gelişmiş, AX-Brain ve filtre günlüğü (isteğe bağlı izinle).
 - Türkçe ve İngilizce.
 

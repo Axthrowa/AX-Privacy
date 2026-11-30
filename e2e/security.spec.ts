@@ -17,11 +17,13 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   res.end(
     req.url?.startsWith('/login')
       ? '<!doctype html><title>login</title><form><input type="password"></form>'
-      : req.url?.startsWith('/frame?')
-        ? `<!doctype html><title>frame</title><iframe width="600" height="300" src="${decodeURIComponent(req.url.slice(7))}"></iframe>`
-        : req.url?.startsWith('/opener')
-          ? `<!doctype html><button id="open" onclick="window.open('${host(BAD)}/ad')">Ac</button><a id="link" href="${host(BAD)}/x">x</a>`
-          : '<!doctype html><title>page</title><p>sayfa</p>',
+      : req.url?.startsWith('/iade')
+        ? '<!doctype html><title>T.C. Hazine ve Maliye Bakanlığı</title><form><input name="tcKimlikNo"><input autocomplete="cc-number"><input name="ad"></form>'
+        : req.url?.startsWith('/frame?')
+          ? `<!doctype html><title>frame</title><iframe width="600" height="300" src="${decodeURIComponent(req.url.slice(7))}"></iframe>`
+          : req.url?.startsWith('/opener')
+            ? `<!doctype html><button id="open" onclick="window.open('${host(BAD)}/ad')">Ac</button><a id="link" href="${host(BAD)}/x">x</a>`
+            : '<!doctype html><title>page</title><p>sayfa</p>',
   );
 }
 
@@ -255,4 +257,24 @@ test('the sign-in lock works with the cosmetic shield off', async ({
   await page.goto(`${host('turkiye-gov-tr.nexus-test.example')}/login`);
   await expect(page.locator('ax-login-guard')).toBeAttached();
   await expect(page.locator('input[type="password"]')).toHaveJSProperty('readOnly', true);
+});
+
+test('a page dressed as a ministry asking for ID and card numbers is locked', async ({
+  context,
+  worker,
+}) => {
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id),
+      ),
+    )
+    .toContain('page-security');
+  const page = await context.newPage();
+  await page.goto(`${host('vergi-sorgu.nexus-test.example')}/iade`);
+  await expect(page.locator('ax-login-guard')).toBeAttached();
+  await expect(page.locator('input[name="tcKimlikNo"]')).toHaveJSProperty('readOnly', true);
+  await expect(page.locator('input[autocomplete="cc-number"]')).toHaveJSProperty('readOnly', true);
+  // Other fields of the form stay usable.
+  await expect(page.locator('input[name="ad"]')).toHaveJSProperty('readOnly', false);
 });

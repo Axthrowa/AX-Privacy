@@ -1,6 +1,7 @@
 {
   "playerKeys": ["adPlacements", "adSlots", "playerAds", "adBreakHeartbeatParams"],
   "xhrPaths": ["/youtubei/v1/player", "/youtubei/v1/get_watch"],
+  "telemetryPaths": ["/youtubei/v1/log_event", "/api/stats/qoe"],
   "skipButtons": [
     ".ytp-skip-ad-button",
     ".ytp-ad-skip-button",

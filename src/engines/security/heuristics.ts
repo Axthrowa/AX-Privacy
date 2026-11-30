@@ -1,11 +1,11 @@
 import { parse } from 'tldts';
 import { L } from '../../shared/i18n.ts';
 import POPULAR_LIST from './brands.json' with { type: 'json' };
-import { govClaim, officialGov } from './official.ts';
+import { govClaim, govHint, officialSite, type Official } from './official.ts';
 import { BRANDS } from './page-checks.ts';
 
-export { BRANDS, isSupportScam, passwordTarget } from './page-checks.ts';
-export { officialGov } from './official.ts';
+export { BRANDS, isSupportScam } from './page-checks.ts';
+export { officialGov, officialSite, type Official } from './official.ts';
 
 export type Severity = 'high' | 'medium' | 'low';
 export type RiskLevel = Severity | 'none';
@@ -15,6 +15,7 @@ export interface Finding {
     | 'warning-bypassed'
     | 'homograph'
     | 'fake-gov'
+    | 'gov-hint'
     | 'lookalike'
     | 'lookalike-popular'
     | 'login-brand'
@@ -35,8 +36,8 @@ export interface RiskReport {
   /** Worst finding; 'none' means nothing was found, not that the site is safe. */
   level: RiskLevel;
   findings: Finding[];
-  /** Government zone or domain of an official site ("gov.tr"); null for every other site. */
-  official: string | null;
+  /** A government, Turkish university or Turkish bank site, by its https address; else null. */
+  official: Official | null;
 }
 
 /** Signs of a fake site strong enough to stop a sign-in until the user says otherwise. */
@@ -240,6 +241,24 @@ function isPublicIp(host: string): boolean {
   );
 }
 
+/**
+ * Host a password form on `pageUrl` sends to, when that is another site; null otherwise.
+ * Phishing kits post stolen passwords to a server of their own.
+ */
+export function passwordTarget(pageUrl: string, action: string): string | null {
+  let page: URL;
+  let target: URL;
+  try {
+    page = new URL(pageUrl);
+    target = new URL(action, pageUrl);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
+  const site = (h: string) => parse(h, { allowPrivateDomains: true }).domain ?? h;
+  return site(target.hostname) === site(page.hostname) ? null : target.hostname;
+}
+
 /** Local checks of the address alone; nothing is looked up or sent anywhere. */
 export function analyzeUrl(url: string): Finding[] {
   let u: URL;
@@ -274,8 +293,9 @@ export function analyzeUrl(url: string): Finding[] {
     return findings;
   }
 
-  // Government zones are closed registries: the address cannot imitate anyone.
-  if (officialGov(host)) return findings;
+  // Government and education zones are closed registries, bank domains are exact: the address
+  // cannot imitate anyone.
+  if (officialSite(host)) return findings;
 
   const p = parse(host, { allowPrivateDomains: true });
   const domain = p.domain ?? host;
@@ -316,6 +336,17 @@ export function analyzeUrl(url: string): Finding[] {
       text: L(
         `Adres kendini devlet sitesi gibi gösteriyor ("${gov}") ama ${domain} bir devlet alan adı değil. Resmi devlet siteleri gov.tr gibi yalnız devletin alabildiği uzantılarda olur. Kimlik, şifre veya kart bilgisi girmeyin.`,
         `The address presents itself as a government site ("${gov}"), but ${domain} is not a government domain. Official government sites use zones only a government can register, such as gov.uk or gov.tr. Do not enter your ID, password or card details.`,
+      ),
+    });
+  }
+  const hint = gov ? null : govHint(skeleton(host));
+  if (hint) {
+    findings.push({
+      id: 'gov-hint',
+      severity: 'medium',
+      text: L(
+        `Adreste bir kamu kurumu adı geçiyor ("${hint}") ama ${domain} devlet alan adı değil. Belediye ve bakanlıkların resmi siteleri bel.tr ve gov.tr uzantılıdır; ödeme veya kimlik bilgisi girmeden önce adresi kontrol edin.`,
+        `The address names a public office ("${hint}"), but ${domain} is not a government domain. Turkish municipalities and ministries use bel.tr and gov.tr; check the address before entering payment or ID details.`,
       ),
     });
   }
@@ -392,6 +423,8 @@ export function assessRisk(
   },
 ): RiskReport {
   const findings = url ? analyzeUrl(url) : [];
+  const host = url ? safeHost(url) : null;
+  const official = host ? officialSite(host) : null;
   if (page.bypassed) {
     findings.unshift({
       id: 'warning-bypassed',
@@ -422,7 +455,8 @@ export function assessRisk(
       ),
     });
   }
-  if (page.loginBrand) {
+  // An official site naming a brand or office is the real one ("sgk.gov.tr" saying "SGK").
+  if (page.loginBrand && !official) {
     findings.unshift({
       id: 'login-brand',
       severity: 'high',
@@ -467,8 +501,7 @@ export function assessRisk(
     (worst, f) => (ORDER.indexOf(f.severity) > ORDER.indexOf(worst) ? f.severity : worst),
     'none',
   );
-  const host = url ? safeHost(url) : null;
-  return { level, findings, official: host ? officialGov(host) : null };
+  return { level, findings, official };
 }
 
 /** Over plain http the page may not come from the official server, so it is not called official. */

@@ -1,10 +1,15 @@
-import type { SiteProfile } from './types.ts';
+import type { DefaultLevel, SiteProfile } from './types.ts';
 
 /** uBO Lite's filtering modes, per site. 'off' is the site pause; privacy, video and security
  * switches are left as the user set them. */
 export type SiteLevel = 'off' | 'basic' | 'optimal' | 'full';
 
 export const SITE_LEVELS: readonly SiteLevel[] = ['off', 'basic', 'optimal', 'full'];
+
+/** Levels the whole browser can default to; a site may still pick any level. */
+export const DEFAULT_LEVELS: readonly DefaultLevel[] = ['optimal', 'full'];
+export const isDefaultLevel = (v: unknown): v is DefaultLevel =>
+  DEFAULT_LEVELS.includes(v as DefaultLevel);
 
 type LayerKey = 'network' | 'cosmetic' | 'scriptlets' | 'generic' | 'brain';
 

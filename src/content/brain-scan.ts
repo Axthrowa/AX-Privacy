@@ -1,9 +1,4 @@
-import {
-  extractFeatures,
-  FEATURE_COUNT,
-  rootDomain,
-  type BrainModel,
-} from '../engines/brain/brain.ts';
+import { extractFeatures, FEATURE_COUNT, type BrainModel } from '../engines/brain/brain.ts';
 import { extractRichFeatures, richProbability } from '../engines/brain/rich.ts';
 import {
   CANDIDATE_SELECTOR,
@@ -11,7 +6,7 @@ import {
   scoreElement,
   SKIP_TAGS,
 } from '../engines/brain/scorer.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 import { SIGNAL_EVENT } from '../engines/brain/id-value.ts';
 import { L } from '../shared/i18n.ts';
 import {
@@ -32,6 +27,8 @@ const FULL_SCAN_OVER = 500;
 const LATE_INJECT_MS = 1500;
 
 const host = location.hostname.toLowerCase();
+// Until the background names the page's registrable domain, the host stands for it.
+let root = host;
 /** Element -> signature at its last scoring; changed elements (a filled slot) are scored again. */
 const seen = new WeakMap<Element, string>();
 const hidden = new WeakSet<Element>();
@@ -228,7 +225,7 @@ let asking = false;
 function probe(el: Element): void {
   if (asking || SKIP_TAGS.has(el.tagName) || !(el instanceof HTMLElement)) return;
   try {
-    if (scoreElement(el, { currentHost: host, model: null }).score <= 0) return;
+    if (scoreElement(el, { currentHost: host, currentRoot: root, model: null }).score <= 0) return;
   } catch {
     return;
   }
@@ -243,6 +240,7 @@ function probe(el: Element): void {
       }
       model = res.model;
       nano = res.nano;
+      root = res.root;
       active = true;
       idle(fullScan);
     })
@@ -260,7 +258,12 @@ function evaluate(el: Element): void {
   if (seen.get(el) === sig) return;
   seen.set(el, sig);
   try {
-    const ctx = { currentHost: host, model, isLateInjected: lateInjected.has(el) };
+    const ctx = {
+      currentHost: host,
+      currentRoot: root,
+      model,
+      isLateInjected: lateInjected.has(el),
+    };
     const res = scoreElement(el, ctx);
     if (!res.shouldHide) {
       askNano(el, ctx, res);
@@ -301,7 +304,7 @@ function askNano(
     ...new Set(
       [...el.querySelectorAll<HTMLAnchorElement>('a[href]')].flatMap((a) => {
         try {
-          return [rootDomain(new URL(a.href).hostname)];
+          return [new URL(a.href).hostname];
         } catch {
           return [];
         }

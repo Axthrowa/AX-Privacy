@@ -17,6 +17,7 @@ import {
   RULE_LEARNED_COOKIES,
   RULE_LOCALE,
   RULE_ROTATING_ADS,
+  RULE_AD_HOSTS,
   RULE_ROTATING_AD_HOST,
   RULE_GLOBAL_OFF,
   RULE_GLOBAL_OFF_FRAMELESS,
@@ -31,14 +32,17 @@ import {
   controlRules,
   isProtected,
   newFpSeed,
+  siteProfile,
 } from '../engines/core/control.ts';
 import { PRIORITY } from '../engines/adblock/network.ts';
-import { DEFAULT_SETTINGS, DEFAULT_SITE_PROFILE } from '../storage/settings.ts';
+import { DEFAULT_SETTINGS, DEFAULT_SITE_PROFILE, mergedProfile } from '../storage/settings.ts';
 import { PROCEED_PRIORITY } from '../background/security.ts';
 
 /** Everything but the always-on loader rule, which has its own test. */
 const otherRules = (s: Parameters<typeof controlRules>[0]) =>
-  controlRules(s).filter((r) => r.id !== RULE_ROTATING_ADS && r.id !== RULE_ROTATING_AD_HOST);
+  controlRules(s).filter(
+    (r) => ![RULE_ROTATING_ADS, RULE_ROTATING_AD_HOST, RULE_AD_HOSTS].includes(r.id),
+  );
 
 const noVideo = {
   youtubeAds: false,
@@ -454,6 +458,17 @@ describe('contentScripts', () => {
     expect(controlRules(on).some((r) => r.id === RULE_LOCALE)).toBe(false);
     expect(contentScripts(on).some((c) => c.id === 'locale')).toBe(false);
   });
+  it('blocks the ad hosts the lists missed as third parties, except where blocking is off', () => {
+    const s = { ...on, siteProfiles: { 'a.com': { ...DEFAULT_SITE_PROFILE, network: false } } };
+    const rule = controlRules(s).find((r) => r.id === RULE_AD_HOSTS);
+    expect(rule?.action.type).toBe('block');
+    expect(rule?.condition.requestDomains).toContain('ftodadar.in');
+    expect(rule?.condition.domainType).toBe('thirdParty');
+    expect(rule?.condition.excludedResourceTypes).toEqual(['main_frame']);
+    expect(rule?.condition.excludedInitiatorDomains).toEqual(['a.com']);
+    expect(rule?.priority).toBe(1);
+  });
+
   it('blocks rotating ad loaders by their address shape only', () => {
     const rules = controlRules(on).filter(
       (r) => r.id === RULE_ROTATING_ADS || r.id === RULE_ROTATING_AD_HOST,
@@ -484,7 +499,7 @@ describe('contentScripts', () => {
     expect(rule?.condition.excludedRequestDomains).toEqual(['a.com']);
     expect(controlRules(on).some((r) => r.id === RULE_CAMPAIGN_PARAMS)).toBe(false);
   });
-  it('answers FreeWheel and SpotX ad requests with an empty VAST only in the beta layer', () => {
+  it('answers ad servers VAST requests with an empty VAST only in the player layer', () => {
     expect(controlRules(on).some((r) => r.id === RULE_EMPTY_VAST)).toBe(false);
     const s = { ...on, video: { ...on.video, genericPlayers: true }, pausedSites: ['a.com'] };
     const rule = controlRules(s).find((r) => r.id === RULE_EMPTY_VAST);
@@ -496,6 +511,14 @@ describe('contentScripts', () => {
     expect(re.test('https://abc.v.fwmrm.net/ad/g/1?prof=x')).toBe(true);
     expect(re.test('https://search.spotxchange.com/vast/2.0/85394')).toBe(true);
     expect(re.test('https://fwmrm.net.example/ad/g/1')).toBe(false);
+    expect(re.test('https://s.ads.example/v1/vast.php?idzone=1')).toBe(true);
+    expect(re.test('https://ads.example/vast/4.0?z=1')).toBe(true);
+    expect(re.test('https://ads.example/serve/vmap.xml')).toBe(true);
+    expect(re.test('https://ads.example/vast3?id=1')).toBe(true);
+    // A player's VAST library and pages that only mention the word are not ad requests.
+    expect(re.test('https://site.example/vpaid/videojs.vast.vpaid.min.js')).toBe(false);
+    expect(re.test('https://cdn.example/npm/@dailymotion/vast-client@6/+esm')).toBe(false);
+    expect(re.test('https://site.example/search?q=vast')).toBe(false);
     const generic = contentScripts(s).find((c) => c.id === 'video-generic');
     expect(generic).toMatchObject({ world: 'MAIN', js: ['content/video-generic.js'] });
     expect(generic?.excludeMatches).toEqual(
@@ -641,5 +664,47 @@ describe('isProtected', () => {
     expect(isProtected({ ...on, pausedSites: ['a.com'] }, 'a.com')).toBe(false);
     expect(isProtected(on, null)).toBe(false);
     expect(isProtected({ ...on, enabled: false }, 'a.com')).toBe(false);
+  });
+});
+
+describe('the all-sites level', () => {
+  const optimal = { ...on, defaultLevel: 'optimal' as const };
+  const full = { brain: true, generic: true };
+
+  it('gives every site without its own profile the default level', () => {
+    expect(siteProfile(optimal, 'a.com')).toMatchObject({ brain: false, generic: false });
+    expect(siteProfile(optimal, 'a.com').cosmetic).toBe(true);
+    expect(siteProfile(on, 'a.com')).toMatchObject(full);
+    const mixed = { ...optimal, siteProfiles: { 'b.com': { ...DEFAULT_SITE_PROFILE } } };
+    expect(siteProfile(mixed, 'b.com')).toMatchObject(full);
+  });
+
+  it('runs AX-Brain only on sites that chose it under the optimal default', () => {
+    const scan = (x: typeof on) => contentScripts(x).find((c) => c.id === 'brain-scan');
+    expect(scan(optimal)).toBeUndefined();
+    const one = { ...optimal, siteProfiles: { 'b.com': { ...DEFAULT_SITE_PROFILE } } };
+    expect(scan(one)?.matches).toEqual(['*://b.com/*', '*://*.b.com/*']);
+    expect(scan(on)?.matches).toEqual(['http://*/*', 'https://*/*']);
+    // Cosmetic filtering is part of optimal: it still runs everywhere.
+    expect(contentScripts(optimal).find((c) => c.id === 'cosmetic')?.matches).toEqual([
+      'http://*/*',
+      'https://*/*',
+    ]);
+  });
+
+  it('limits learned-tracker rules to sites with AX-Brain on', () => {
+    const learned = { cookie: ['c.net'], block: ['b.net'] };
+    const ids = (x: typeof on) => controlRules(x, learned).map((r) => r.id);
+    expect(ids(optimal)).not.toContain(RULE_LEARNED_BLOCK);
+    const one = { ...optimal, siteProfiles: { 'b.com': { ...DEFAULT_SITE_PROFILE } } };
+    const block = controlRules(one, learned).find((r) => r.id === RULE_LEARNED_BLOCK);
+    expect(block?.condition.initiatorDomains).toEqual(['b.com']);
+  });
+
+  it('keeps a site level only while it differs from the default', () => {
+    const base = { ...DEFAULT_SITE_PROFILE, brain: false, generic: false };
+    expect(mergedProfile(undefined, { brain: true, generic: true }, base)).toMatchObject(full);
+    expect(mergedProfile(undefined, { brain: false, generic: false }, base)).toBeNull();
+    expect(mergedProfile(undefined, {})).toBeNull();
   });
 });

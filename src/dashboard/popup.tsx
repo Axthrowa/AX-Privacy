@@ -1,8 +1,9 @@
+import { Icon } from './Icon.tsx';
 import { useEffect, useState } from 'react';
 import { L } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import { currentProfile } from '../shared/privacy-profiles.ts';
-import { DEFAULT_SITE_PROFILE } from '../storage/settings.ts';
+import { defaultProfile } from '../storage/settings.ts';
 import type { RiskLevel } from '../engines/security/heuristics.ts';
 import { hidingRulesFor, problemReport } from '../shared/picked.ts';
 import type { ListsView, PopupState, Settings, TabReport } from '../shared/types.ts';
@@ -11,7 +12,7 @@ import { matrixVerdict, parseMatrix, setCell } from '../engines/core/matrix.ts';
 import { siteKey } from '../shared/url.ts';
 import { Fix } from './Fix.tsx';
 import { mount } from './mount.tsx';
-import { levelOf, SITE_LEVELS, type SiteLevel } from '../shared/site-level.ts';
+import { DEFAULT_LEVELS, levelOf, SITE_LEVELS, type SiteLevel } from '../shared/site-level.ts';
 
 const LEVEL_NAME: Record<SiteLevel, string> = {
   off: L('Kapalı', 'Off'),
@@ -36,6 +37,12 @@ const LEVEL_HINT: Record<SiteLevel, string> = {
   ),
 };
 
+const OFFICIAL_TITLE = {
+  gov: L('Resmi devlet sitesi', 'Official government site'),
+  edu: L('Resmi okul / üniversite sitesi', 'Official school / university site'),
+  bank: L('Gerçek banka sitesi', 'Genuine bank site'),
+};
+
 const RISK_LABEL: Record<Exclude<RiskLevel, 'none'>, string> = {
   high: L('Yüksek risk', 'High risk'),
   medium: L('Dikkat', 'Caution'),
@@ -44,14 +51,20 @@ const RISK_LABEL: Record<Exclude<RiskLevel, 'none'>, string> = {
 
 function Security({ risk }: { risk: TabReport['risk'] }) {
   if (risk.official && risk.level === 'none') {
+    const { kind, name } = risk.official;
     return (
       <div className="risk official" role="status">
-        <strong>{L('Resmi devlet sitesi', 'Official government site')}</strong>
+        <strong>{OFFICIAL_TITLE[kind]}</strong>
         <p>
-          {L(
-            `Adres yalnız devletin alabildiği "${risk.official}" alanında, sahte olamaz. Yine de sayfanın içeriği için dikkatli olun.`,
-            `The address is in "${risk.official}", which only a government can register, so it cannot be faked. Still take care with what the page asks.`,
-          )}
+          {kind === 'bank'
+            ? L(
+                `Bu, bankanın gerçek alan adı (${name}). Yine de SMS ile gelen bağlantılar yerine adresi kendiniz yazın.`,
+                `This is the bank's real domain (${name}). Still, type the address yourself instead of following links in texts.`,
+              )
+            : L(
+                `Adres yalnız ${kind === 'gov' ? 'devletin' : 'okul ve üniversitelerin'} alabildiği "${name}" alanında, sahte olamaz. Yine de sayfanın içeriği için dikkatli olun.`,
+                `The address is in "${name}", which only ${kind === 'gov' ? 'a government' : 'schools and universities'} can register, so it cannot be faked. Still take care with what the page asks.`,
+              )}
         </p>
       </div>
     );
@@ -371,7 +384,9 @@ function CustomLists({
         }}
       >
         <div className="custom-filters-header-title">
-          <span className="custom-filters-header-icon">📑</span>
+          <span className="custom-filters-header-icon">
+            <Icon name="list" />
+          </span>
           <span>
             {L('Özel Filtre Listeleri', 'Custom Filter Lists')} ({lists.user.length})
           </span>
@@ -392,9 +407,11 @@ function CustomLists({
               );
             }}
           >
-            🔄
+            <Icon name="refresh" />
           </button>
-          <span className={`accordion-arrow${open ? ' expanded' : ''}`}>▼</span>
+          <span className={`accordion-arrow${open ? ' expanded' : ''}`}>
+            <Icon name="chevron" size={14} />
+          </span>
         </div>
       </div>
       <div className={`custom-filters-content${open ? '' : ' collapsed'}`}>
@@ -467,7 +484,7 @@ function CustomLists({
                       title={L('Listeyi sil', 'Remove list')}
                       onClick={() => onChange(send('userList/remove', { url: l.url }))}
                     >
-                      ✕
+                      <Icon name="x" size={14} />
                     </button>
                   </div>
                 </div>
@@ -604,7 +621,7 @@ function Popup() {
     settings !== null && SECURITY_LISTS.some((id) => settings.enabledLists.includes(id));
   const siteLevel =
     settings && site !== null
-      ? levelOf({ ...DEFAULT_SITE_PROFILE, ...settings.siteProfiles[site] }, state.paused)
+      ? levelOf({ ...defaultProfile(settings), ...settings.siteProfiles[site] }, state.paused)
       : null;
   const learned = settings ? (settings.customRules.match(/^[^!\n]*##/gm) ?? []).length : 0;
   const hidden = settings && site !== null ? hidingRulesFor(site, settings.customRules) : [];
@@ -694,7 +711,7 @@ function Popup() {
       <header className="header">
         <div className="brand">
           <span className="brand-icon" aria-hidden="true">
-            🛡️
+            <Icon name="shield" size={22} />
           </span>
           <div className="brand-text">
             <span className="brand-name">AX-Privacy</span>
@@ -727,7 +744,9 @@ function Popup() {
             aria-pressed={site === null ? undefined : active}
             onClick={() => site && void run(() => send('site/setPaused', { site, paused: active }))}
           >
-            <span className="btn-icon">{site === null ? '🔒' : active ? '✓' : '⏸'}</span>
+            <span className="btn-icon">
+              <Icon name={site === null ? 'lock' : active ? 'check' : 'pause'} />
+            </span>
             <span>
               {site === null
                 ? L('Sistem Sayfası', 'System Page')
@@ -762,7 +781,32 @@ function Popup() {
               {siteLevel
                 ? LEVEL_HINT[siteLevel]
                 : L('Özel: katmanlar elle ayarlandı.', 'Custom: layers set by hand.')}
+              {!state.paused &&
+                !settings.siteProfiles[site] &&
+                L(' (Tüm siteler ayarından)', ' (from the all-sites setting)')}
             </p>
+          )}
+          {settings && state.enabled && (
+            <div
+              className="level-row"
+              role="radiogroup"
+              aria-label={L('Tüm sitelerde koruma', 'Protection on all sites')}
+            >
+              <span className="level-label">{L('Tüm siteler', 'All sites')}</span>
+              {DEFAULT_LEVELS.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.defaultLevel === level}
+                  className={`level-btn${settings.defaultLevel === level ? ' level-on' : ''}`}
+                  title={LEVEL_HINT[level]}
+                  onClick={() => void run(() => send('settings/setDefaultLevel', { level }))}
+                >
+                  {LEVEL_NAME[level]}
+                </button>
+              ))}
+            </div>
           )}
           {site !== null && settings?.privacy.blockThirdPartyScripts && state.enabled && (
             <button
@@ -834,18 +878,6 @@ function Popup() {
         </div>
       </section>
 
-      <div className="live-counter-info">
-        <span className="info-dot" />
-        <span>
-          {L(
-            'Sekme bazlı canlı engelleme sayısı doğrudan ',
-            'The live per-tab block count is shown on the ',
-          )}
-          <b>{L('eklenti simgesi rozetinde', 'extension icon badge')}</b>
-          {L(' gösterilir.', '.')}
-        </span>
-      </div>
-
       {report?.url && (report.risk.level !== 'none' || report.risk.official) && (
         <Security risk={report.risk} />
       )}
@@ -875,7 +907,8 @@ function Popup() {
                 .catch((e: unknown) => setError(String(e)));
             }}
           >
-            <span>🎯 {L('Reklamı Seç ve Öğret', 'Pick an Ad and Teach')}</span>
+            <Icon name="target" />
+            <span>{L('Reklamı Seç ve Öğret', 'Pick an Ad and Teach')}</span>
           </button>
           <div className="ax-brain-stats-row">
             <span className="ax-brain-stats">
@@ -984,7 +1017,7 @@ function Popup() {
         <section className="card">
           <Fix
             site={site}
-            original={{ ...DEFAULT_SITE_PROFILE, ...settings.siteProfiles[site] }}
+            original={{ ...defaultProfile(settings), ...settings.siteProfiles[site] }}
             run={run}
             onReport={(fixedBy) =>
               void copyReport(fixedBy)
@@ -1063,7 +1096,8 @@ function Popup() {
         className="btn-panel"
         onClick={() => void chrome.runtime.openOptionsPage()}
       >
-        ⚙ {L('Kontrol Paneli', 'Dashboard')}
+        <Icon name="settings" />
+        {L('Kontrol Paneli', 'Dashboard')}
       </button>
 
       <footer className="footer">

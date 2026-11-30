@@ -1,13 +1,15 @@
 import {
   AD_VIDEO_SELECTOR,
   PLAYER_GLOBALS,
+  pruneFluidOptions,
   pruneJwConfig,
+  pruneKtFlashvars,
   stripAdBreaks,
 } from '../engines/video/generic.ts';
 
-// MAIN world, opt-in (beta). Sleeps until the page loads a known player (JW Player, hls.js, Shaka,
-// dash.js, Video.js); only then are HLS playlists filtered and ad videos wound to their end, so
-// pages without a player pay nothing. Any failure leaves the player as it was.
+// MAIN world. Sleeps until the page loads a known player (JW Player, hls.js, Shaka, dash.js,
+// Video.js, Fluid Player, KVS); only then are HLS playlists filtered and ad videos wound to their
+// end, so pages without a player pay nothing. Any failure leaves the player as it was.
 
 const POLL_MS = 500;
 let awake = false;
@@ -92,6 +94,27 @@ function wrapJw(value: unknown): unknown {
   });
 }
 
+/** A player function whose argument `at` carries the ad settings: pruned before each call. */
+function wrapArg(value: unknown, at: number, prune: (arg: unknown) => boolean): unknown {
+  if (typeof value !== 'function') return value;
+  return new Proxy(value, {
+    apply(target, thisArg, args: unknown[]) {
+      try {
+        prune(args[at]);
+      } catch {
+        // A frozen config: play it as given.
+      }
+      return Reflect.apply(target, thisArg, args) as unknown;
+    },
+  });
+}
+
+const wrappers: Partial<Record<(typeof PLAYER_GLOBALS)[number], (v: unknown) => unknown>> = {
+  jwplayer: wrapJw,
+  fluidPlayer: (v) => wrapArg(v, 1, pruneFluidOptions),
+  kt_player: (v) => wrapArg(v, 4, pruneKtFlashvars),
+};
+
 for (const name of PLAYER_GLOBALS) {
   if (Object.getOwnPropertyDescriptor(window, name)) {
     wake();
@@ -104,7 +127,7 @@ for (const name of PLAYER_GLOBALS) {
       enumerable: true,
       get: () => value,
       set(v: unknown) {
-        value = name === 'jwplayer' ? wrapJw(v) : v;
+        value = wrappers[name]?.(v) ?? v;
         wake();
       },
     });

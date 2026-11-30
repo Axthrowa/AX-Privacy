@@ -112,6 +112,55 @@ const textOf = (xhr: XMLHttpRequest, raw: string) => {
   }
   return text;
 };
+// Usage pings: the lists block them, and a blocked ping is queued and sent again on every scroll,
+// each one counted on the badge. Answered here with an empty success, they are never sent at all.
+const isTelemetry = (url: string) => {
+  try {
+    const u = new URL(url, location.href);
+    return u.origin === location.origin && YT_DATA.telemetryPaths.includes(u.pathname);
+  } catch {
+    return false;
+  }
+};
+const fetchFn = window.fetch;
+window.fetch = disguise(
+  new Proxy(fetchFn, {
+    apply(target, thisArg, args: Parameters<typeof fetch>) {
+      const input = args[0];
+      const url = input instanceof Request ? input.url : String(input);
+      if (!backedOff && isTelemetry(url))
+        return Promise.resolve(new Response(null, { status: 204 }));
+      return Reflect.apply(target, thisArg, args) as Promise<Response>;
+    },
+  }),
+  fetchFn,
+);
+const xhrSend = XHR.send;
+XHR.send = disguise(
+  new Proxy(xhrSend, {
+    apply(target, thisArg: XMLHttpRequest, args: Parameters<typeof xhrSend>) {
+      if (backedOff || !isTelemetry(urls.get(thisArg) ?? '')) {
+        return Reflect.apply(target, thisArg, args) as undefined;
+      }
+      // A finished, empty 204 as the page would see it, in the order a real one ends.
+      for (const [k, v] of [
+        ['readyState', 4],
+        ['status', 204],
+        ['responseText', ''],
+        ['response', ''],
+      ] as const) {
+        Object.defineProperty(thisArg, k, { configurable: true, value: v });
+      }
+      setTimeout(() => {
+        for (const type of ['readystatechange', 'load', 'loadend'])
+          thisArg.dispatchEvent(new Event(type));
+      });
+      return undefined;
+    },
+  }),
+  xhrSend,
+);
+
 for (const prop of ['responseText', 'response'] as const) {
   const desc = Object.getOwnPropertyDescriptor(XHR, prop);
   const get = desc?.get;

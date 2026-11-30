@@ -56,6 +56,7 @@ const rect = (left: number, top: number, width: number, height: number) => ({
 
 const base = (extra: Partial<ScoreContext> = {}): ScoreContext => ({
   currentHost: 'news.example.com',
+  currentRoot: 'example.com',
   model: null,
   viewport: { width: 1200, height: 800 },
   computedStyle: style({}),

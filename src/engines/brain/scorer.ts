@@ -6,7 +6,7 @@ import {
   AD_WORD_FALSE_POSITIVE,
   BAIT_WORDS,
   isIabSize,
-  rootDomain,
+  otherSite,
   type BrainModel,
   type FeatureContext,
 } from './brain.ts';
@@ -163,16 +163,15 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
     }
   }
 
-  const currentRoot = rootDomain(ctx.currentHost);
+  const currentRoot = ctx.currentRoot ?? ctx.currentHost;
   let adTarget = false;
   for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = a.href || '';
     try {
       const u = new URL(href, 'http://localhost');
       if (!u.protocol.startsWith('http')) continue;
-      const target = rootDomain(u.hostname);
       if (
-        (currentRoot && target && currentRoot !== target) ||
+        otherSite(u.hostname, currentRoot) ||
         AD_LINK_PARAMS.test(href) ||
         AD_LINK_PATHS.test(href)
       ) {

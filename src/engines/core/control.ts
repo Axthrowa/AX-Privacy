@@ -1,6 +1,7 @@
+import { AD_HOSTS } from './ad-hosts.ts';
 import { BUILTIN_LISTS } from '../../filters/catalog.ts';
 import type { Settings, SiteProfile } from '../../shared/types.ts';
-import { DEFAULT_SITE_PROFILE, PROFILE_KEYS } from '../../storage/settings.ts';
+import { defaultProfile, PROFILE_KEYS } from '../../storage/settings.ts';
 import { isIp } from '../../shared/url.ts';
 import { AD_MUTE_SITES } from '../video/ad-state.ts';
 import { VAST_REQUEST_REGEX } from '../video/generic.ts';
@@ -46,6 +47,8 @@ export const RULE_LEARNED_COOKIES = 20;
 export const RULE_LEARNED_BLOCK = 21;
 /** Paranoid profile: scripts from other sites, except on sites the user allowed. */
 export const RULE_THIRD_PARTY_SCRIPTS = 22;
+/** Ad hosts the lists missed (ad-hosts.ts). */
+export const RULE_AD_HOSTS = 23;
 export const CONTROL_RULE_IDS = [
   RULE_GLOBAL_OFF,
   RULE_PAUSED_SITES,
@@ -69,6 +72,7 @@ export const CONTROL_RULE_IDS = [
   RULE_LEARNED_COOKIES,
   RULE_LEARNED_BLOCK,
   RULE_THIRD_PARTY_SCRIPTS,
+  RULE_AD_HOSTS,
   ...Array.from({ length: MAX_MATRIX_RULES }, (_, i) => MATRIX_FIRST_ID + i),
 ];
 /** Above list exceptions, so an unbreak rule does not quietly let every script through. */
@@ -355,6 +359,18 @@ export function controlRules(
       [RULE_ROTATING_ADS, '^https?://[a-z]{14,}\\.com/(?:bn|in|on)\\.js$'],
       [RULE_ROTATING_AD_HOST, '^https?://(?:www\\.)?[a-z]{10,14}\\.in(?:/[a-z]{2,10}){1,3}$'],
     ];
+    const skip = sitesOff(s, 'network');
+    rules.push({
+      id: RULE_AD_HOSTS,
+      priority: 1,
+      action: { type: 'block' as RuleActionType },
+      condition: {
+        requestDomains: AD_HOSTS,
+        excludedResourceTypes: [MAIN_FRAME],
+        domainType: 'thirdParty' as chrome.declarativeNetRequest.DomainType,
+        ...(skip.length > 0 && { excludedInitiatorDomains: skip }),
+      },
+    });
     for (const [id, regexFilter] of regexes) {
       rules.push({
         id,
@@ -430,8 +446,16 @@ export function controlRules(
   // Learned trackers follow AX-Brain: off where it or the network layer is off for the page.
   if (s.enabled && s.shields.cosmetic) {
     const skip = [...new Set([...sitesOff(s, 'brain'), ...sitesOff(s, 'network')])].sort();
-    const except = skip.length > 0 ? { excludedInitiatorDomains: skip } : {};
-    if (learned.cookie.length > 0 && !s.privacy.blockThirdPartyCookies) {
+    // Under the optimal default AX-Brain is off except on sites that turned it on.
+    const only = defaultProfile(s).brain ? null : sitesOn(s, 'brain');
+    const except = only
+      ? { initiatorDomains: only }
+      : skip.length > 0
+        ? { excludedInitiatorDomains: skip }
+        : {};
+    // An empty initiatorDomains is rejected by the browser: no site, no rule.
+    const anywhere = only?.length !== 0;
+    if (anywhere && learned.cookie.length > 0 && !s.privacy.blockThirdPartyCookies) {
       rules.push({
         id: RULE_LEARNED_COOKIES,
         priority: COOKIE_RULE_PRIORITY,
@@ -459,7 +483,7 @@ export function controlRules(
       });
     }
     // Lowest priority: any list exception (an unbreak rule) wins over a learned block.
-    if (learned.block.length > 0) {
+    if (anywhere && learned.block.length > 0) {
       rules.push({
         id: RULE_LEARNED_BLOCK,
         priority: 1,
@@ -520,11 +544,21 @@ export function siteProfile(s: Settings, site: string | null): SiteProfile {
   if (!s.enabled || site === null || s.pausedSites.includes(site)) {
     return Object.fromEntries(PROFILE_KEYS.map((k) => [k, false])) as unknown as SiteProfile;
   }
-  return { ...DEFAULT_SITE_PROFILE, ...s.siteProfiles[site] };
+  return { ...defaultProfile(s), ...s.siteProfiles[site] };
 }
 
 export function moduleOn(s: Settings, site: string | null, m: SiteModule): boolean {
   return siteProfile(s, site)[m];
+}
+
+/**
+ * Sites whose own profile turns on a module the default level leaves off (AX-Brain and generic
+ * hiding under the optimal default), with the network layer on too.
+ */
+export function sitesOn(s: Settings, m: SiteModule): string[] {
+  return Object.keys(s.siteProfiles)
+    .filter((site) => moduleOn(s, site, m) && moduleOn(s, site, 'network'))
+    .sort();
 }
 
 /** Paused sites plus those that turned this module off. */
@@ -561,7 +595,15 @@ export function contentScripts(
   ): chrome.scripting.RegisteredContentScript => ({
     id,
     js: [CONTENT_SCRIPT_FILES[id]],
-    matches,
+    // A module the default level leaves off runs only on sites that turned it on.
+    matches: [module, ...also].every((m) => defaultProfile(s)[m])
+      ? matches
+      : [module, ...also]
+          .reduce(
+            (sites, m) => sites.filter((site) => sitesOn(s, m).includes(site)),
+            Object.keys(s.siteProfiles),
+          )
+          .flatMap(sitePatterns),
     excludeMatches: exclude(module, ...also),
     runAt: 'document_start' as chrome.extensionTypes.RunAt,
     allFrames: true,
@@ -667,7 +709,8 @@ export function contentScripts(
       persistAcrossSessions: true,
     });
   }
-  return scripts;
+  // Nothing to match: the browser rejects an empty list, and the script has nowhere to run.
+  return scripts.filter((c) => (c.matches?.length ?? 0) > 0);
 }
 
 export function isProtected(s: Settings, site: string | null): boolean {

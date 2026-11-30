@@ -10,6 +10,7 @@ describe('isPopunderUrl', () => {
       'https://track.example/?zone_id=5&click_id=9',
       'https://offers.example/c?sub_id=1&offer_id=2',
       'https://a.popads.net/x',
+      'https://go.example/?sourceId=site&creativeId=popup&campaignId=home',
     ]) {
       expect(isPopunderUrl(url), url).toBe(true);
     }

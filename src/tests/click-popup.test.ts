@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { callersOf, isScriptLink, shouldBlockOpen } from '../engines/popup/click.ts';
+import { callersOf, isScriptLink, isTabUnder, shouldBlockOpen } from '../engines/popup/click.ts';
 
 const page = 'https://netprime.me/watch';
 
 describe('shouldBlockOpen', () => {
+  it('blocks a page opening itself or a file in a new window, the pop-under trick', () => {
+    expect(shouldBlockOpen(page, page, null, false)).toBe(true);
+    expect(shouldBlockOpen(page, `${page}#x`, null, false, { onControl: true, callers: [] })).toBe(
+      true,
+    );
+    expect(shouldBlockOpen(page, 'https://netprime.me/img/logo.png', null, false)).toBe(true);
+    // A link the user clicked still opens.
+    expect(shouldBlockOpen(page, page, page, false)).toBe(false);
+    expect(shouldBlockOpen(page, 'https://netprime.me/other', null, false)).toBe(false);
+  });
+
   it('blocks a third-party or blank window opened from a click that was not that link', () => {
     expect(shouldBlockOpen(page, 'https://ads.example/landing', null, false)).toBe(true);
     expect(shouldBlockOpen(page, 'about:blank', null, false)).toBe(true);
@@ -102,5 +113,19 @@ describe('shouldBlockOpen', () => {
     expect(isScriptLink(page, '#')).toBe(true);
     expect(isScriptLink(page, 'javascript:void(0)')).toBe(true);
     expect(isScriptLink(page, 'https://netprime.me/title')).toBe(false);
+  });
+});
+
+describe('isTabUnder', () => {
+  const link = 'https://netprime.me/title/9';
+  it('flags a script opening the clicked same-tab link in a new tab', () => {
+    expect(isTabUnder(page, link, link, false)).toBe(true);
+    expect(isTabUnder(page, `${link}#t`, link, false)).toBe(true);
+  });
+  it('leaves new-tab links, other windows and the page itself alone', () => {
+    expect(isTabUnder(page, link, link, true)).toBe(false);
+    expect(isTabUnder(page, 'https://netprime.me/other', link, false)).toBe(false);
+    expect(isTabUnder(page, link, null, false)).toBe(false);
+    expect(isTabUnder(page, page, page, false)).toBe(false);
   });
 });

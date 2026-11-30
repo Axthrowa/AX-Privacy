@@ -1,3 +1,4 @@
+import { parseMessage } from '../shared/messages.ts';
 import { createDefaultModel, MAX_DRIFT } from '../engines/brain/brain.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { NanoAvailability } from '../background/nano.ts';
@@ -543,6 +544,18 @@ describe('router', () => {
     s = (await route({ type: 'site/setLevel', site: 'a.com', level: 'full' }, ui)) as Settings;
     expect(s.pausedSites).not.toContain('a.com');
     // All layers on again: nothing left to store.
+    expect(s.siteProfiles['a.com']).toBeUndefined();
+  });
+
+  it('sets the all-sites level; a site keeps its own level only where it differs', async () => {
+    const { route } = setup();
+    expect(parseMessage({ type: 'settings/setDefaultLevel', level: 'basic' })).toBeNull();
+    expect(parseMessage({ type: 'settings/setDefaultLevel', level: 'optimal' })).not.toBeNull();
+    let s = (await route({ type: 'settings/setDefaultLevel', level: 'optimal' }, ui)) as Settings;
+    expect(s.defaultLevel).toBe('optimal');
+    s = (await route({ type: 'site/setLevel', site: 'a.com', level: 'full' }, ui)) as Settings;
+    expect(s.siteProfiles['a.com']).toMatchObject({ brain: true, generic: true });
+    s = (await route({ type: 'site/setLevel', site: 'a.com', level: 'optimal' }, ui)) as Settings;
     expect(s.siteProfiles['a.com']).toBeUndefined();
   });
 

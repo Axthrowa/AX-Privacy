@@ -16,7 +16,7 @@ import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { rolldown } from 'rolldown';
-import { rootDomain } from '../src/engines/brain/brain.ts';
+import { rootDomain } from '../src/engines/brain/root-domain.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: number) => {

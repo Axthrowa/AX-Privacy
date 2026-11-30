@@ -90,7 +90,7 @@ describe('normalizeSettings', () => {
         isBrave: true,
       }),
     ).toEqual({
-      version: 4,
+      version: 5,
       autoUpdateLists: true,
       pauseUntil: {},
       enabled: false,
@@ -108,17 +108,18 @@ describe('normalizeSettings', () => {
       shields: { cosmetic: true, popups: true },
       matrix: { on: false, rules: [] },
       siteProfiles: {},
+      defaultLevel: 'full',
     });
   });
 
-  it('turns YouTube ad removal and marking on by default, the rest off', () => {
+  it('turns ad removal in YouTube and other players and marking on by default, the rest off', () => {
     expect(DEFAULT_SETTINGS.video).toEqual({
       youtubeAds: true,
       twitchAds: true,
       markSponsored: true,
       hideSponsored: false,
       autoSkipAds: true,
-      genericPlayers: false,
+      genericPlayers: true,
       nocookieEmbeds: false,
       adMute: false,
       adSpeedUp: false,
@@ -143,7 +144,7 @@ describe('normalizeSettings', () => {
       markSponsored: true,
       hideSponsored: false,
       autoSkipAds: true,
-      genericPlayers: false,
+      genericPlayers: true,
       nocookieEmbeds: false,
       adMute: false,
       adSpeedUp: false,
@@ -151,6 +152,12 @@ describe('normalizeSettings', () => {
       sponsorModes: { ...DEFAULT_SPONSOR_MODES, intro: 'auto' },
       sponsorChannels: ['@somechannel'],
     });
+  });
+
+  it('turns the player layer on once for profiles from before version 5', () => {
+    const off = { genericPlayers: false };
+    expect(normalizeSettings({ version: 4, video: off }).video.genericPlayers).toBe(true);
+    expect(normalizeSettings({ version: 5, video: off }).video.genericPlayers).toBe(false);
   });
 
   it('migrates version 1 element-hiding rules into custom rules', () => {

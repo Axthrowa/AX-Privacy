@@ -6,7 +6,7 @@ import {
 } from '@ghostery/adblocker-extended-selectors';
 import { decodeTokens, knownFeatures } from '../engines/adblock/generic-tokens.ts';
 import { domKey, startKey, type CachedStyle } from '../shared/cosmetic-cache.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 import { hostMatches } from '../shared/site.ts';
 import type { ExtendedRule, Settings } from '../shared/types.ts';
 

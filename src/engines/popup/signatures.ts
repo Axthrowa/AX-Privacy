@@ -19,7 +19,8 @@ export function isPopunderUrl(url: string): boolean {
   const q = u.search.toLowerCase();
   return (
     (/[?&]zone_?id=/.test(q) && /[?&]click_?id=/.test(q)) ||
-    (/[?&]sub_?id=/.test(q) && /[?&]offer_?id=/.test(q))
+    (/[?&]sub_?id=/.test(q) && /[?&]offer_?id=/.test(q)) ||
+    /[?&][a-z_]*=pop(?:up|under)(?:&|$)/.test(q)
   );
 }
 

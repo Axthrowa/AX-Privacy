@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { govClaim, officialGov } from '../engines/security/official.ts';
+import { govClaim, govHint, officialGov, officialSite } from '../engines/security/official.ts';
+import { loginBrandMismatch } from '../engines/security/page-checks.ts';
 import { analyzeUrl, assessRisk, loginBlockers } from '../engines/security/heuristics.ts';
 
 const page = { insecurePassword: false, bypassed: false };
@@ -39,7 +40,50 @@ describe('official government sites', () => {
   });
 });
 
+describe('Turkish schools and banks', () => {
+  it('knows school zones and exact bank domains', () => {
+    expect(officialSite('www.metu.edu.tr')).toEqual({ kind: 'edu', name: 'edu.tr' });
+    expect(officialSite('okul.meb.k12.tr')).toEqual({ kind: 'edu', name: 'k12.tr' });
+    expect(officialSite('www.ziraatbank.com.tr')).toEqual({
+      kind: 'bank',
+      name: 'ziraatbank.com.tr',
+    });
+    expect(officialSite('internetsubesi.garantibbva.com.tr')?.kind).toBe('bank');
+    expect(officialSite('www.tcmb.gov.tr')?.kind).toBe('gov');
+    expect(officialSite('ziraatbank-giris.com')).toBeNull();
+    expect(officialSite('ziraatbank.com.tr.giris.net')).toBeNull();
+  });
+
+  it('raises nothing on a real bank and warns on a copy', () => {
+    expect(assessRisk('https://www.isbank.com.tr/', page).level).toBe('none');
+    expect(analyzeUrl('https://denizbankk.com/').map((x) => x.id)).toContain('lookalike');
+  });
+});
+
 describe('fake government addresses', () => {
+  it('flags public-office words without blocking sign-in on them alone', () => {
+    expect(govHint('ankarabelediyesi-odeme.com')).toBe('belediye');
+    expect(govHint('example.com')).toBeNull();
+    const r = assessRisk('https://ankarabelediyesi-odeme.com/', page);
+    expect(r.findings.map((x) => x.id)).toEqual(['gov-hint']);
+    expect(r.level).toBe('medium');
+    expect(loginBlockers(r)).toEqual([]);
+    expect(analyzeUrl('https://www.ankara.bel.tr/')).toEqual([]);
+  });
+
+  it('treats a page dressed as a public office as claiming the state', () => {
+    expect(
+      loginBrandMismatch('https://iade-sorgu.example/', 'T.C. Hazine ve Maliye Bakanlığı'),
+    ).toBe('edevlet');
+    expect(loginBrandMismatch('https://odeme.example/', 'İstanbul Büyükşehir Belediyesi')).toBe(
+      'edevlet',
+    );
+    expect(loginBrandMismatch('https://shop.example/', 'Giriş yap')).toBeNull();
+    // The real office naming itself is fine.
+    const real = assessRisk('https://www.sgk.gov.tr/', { ...page, loginBrand: 'edevlet' });
+    expect(loginBlockers(real)).toEqual([]);
+  });
+
   it('warns high on a non-government address claiming to be one', () => {
     const f = analyzeUrl('https://turkiye-gov-tr.com/giris');
     expect(f.map((x) => x.id)).toContain('fake-gov');
@@ -51,7 +95,7 @@ describe('fake government addresses', () => {
 
   it('reports the official zone and finds nothing on a real government site', () => {
     const r = assessRisk('https://www.turkiye.gov.tr/', page);
-    expect(r).toEqual({ level: 'none', findings: [], official: 'gov.tr' });
+    expect(r).toEqual({ level: 'none', findings: [], official: { kind: 'gov', name: 'gov.tr' } });
     // Over http the page is not known to come from the official server.
     expect(assessRisk('http://www.turkiye.gov.tr/', page).official).toBeNull();
     expect(assessRisk('https://example.com/', page).official).toBeNull();

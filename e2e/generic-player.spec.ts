@@ -63,7 +63,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => server.close());
 
-async function turnOn(context: BrowserContext, extensionId: string, worker: Worker) {
+async function turnOff(context: BrowserContext, extensionId: string, worker: Worker) {
   const dash = await context.newPage();
   await dash.goto(`chrome-extension://${extensionId}/dashboard.html#video`);
   await dash.getByRole('switch', { name: /Diğer sitelerdeki oynatıcılarda/ }).click();
@@ -73,18 +73,18 @@ async function turnOn(context: BrowserContext, extensionId: string, worker: Work
         (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id),
       ),
     )
-    .toContain('video-generic');
+    .not.toContain('video-generic');
   await expect
     .poll(() =>
       worker.evaluate(async () =>
         (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id),
       ),
     )
-    .toContain(14);
+    .not.toContain(14);
   await dash.close();
 }
 
-test('the beta player layer is off until chosen, then strips player ads', async ({
+test('the player layer strips player ads by default, and leaves pages alone once off', async ({
   context,
   extensionId,
   worker,
@@ -102,16 +102,14 @@ test('the beta player layer is off until chosen, then strips player ads', async 
       return [viaFetch.includes('ad1.ts'), viaXhr.includes('ad1.ts')];
     });
 
-  // Off by default: the page is left alone.
-  const before = await context.newPage();
-  await before.goto(url);
-  expect(
-    await before.evaluate(() => (window as unknown as { __jwConfig: string }).__jwConfig),
-  ).toContain('advertising');
-  expect(await playlist(before)).toEqual([true, true]);
-  await before.close();
-
-  await turnOn(context, extensionId, worker);
+  // On by default, once the background has registered the layer.
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id),
+      ),
+    )
+    .toContain('video-generic');
   const page = await context.newPage();
   await page.goto(url);
   expect(
@@ -144,4 +142,12 @@ test('the beta player layer is off until chosen, then strips player ads', async 
       }),
   );
   expect(vast).toContain('<VAST');
+
+  await turnOff(context, extensionId, worker);
+  const after = await context.newPage();
+  await after.goto(url);
+  expect(
+    await after.evaluate(() => (window as unknown as { __jwConfig: string }).__jwConfig),
+  ).toContain('advertising');
+  expect(await playlist(after)).toEqual([true, true]);
 });

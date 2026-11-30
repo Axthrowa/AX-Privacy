@@ -286,9 +286,18 @@ test('popup guard closes tabs matching $popup and leaves others open', async ({
   worker,
 }) => {
   const dash = await dashboard(context, extensionId);
-  await saveCustom(dash, '||popup.nexus-test.example^$popup');
-  await expect(dash.getByText('1 ağ kuralı, 0 gizleme kuralı etkin')).toBeVisible();
+  await saveCustom(
+    dash,
+    '||popup.nexus-test.example^$popup\n||blockedpop.nexus-test.example^$document',
+  );
+  await expect(dash.getByText('2 ağ kuralı, 0 gizleme kuralı etkin')).toBeVisible();
   const page = await openPage(context, worker);
+
+  // A tab the page opens to an address the rules block is closed, not left on an error page.
+  const errorTab = context.waitForEvent('page');
+  await page.evaluate((u) => void window.open(u), `${host('blockedpop.nexus-test.example')}/x`);
+  const et = await errorTab;
+  await expect.poll(() => et.isClosed(), { timeout: 10_000 }).toBe(true);
 
   const blocked = context.waitForEvent('page');
   await page.click('#pop');
@@ -350,4 +359,38 @@ test('pausing a site lifts network blocking there', async ({ context, extensionI
   const page = await openPage(context, worker);
   expect(await loadScript(page, `${host('blocked.nexus-test.example')}/a.js`)).toBe('load');
   await expect(page.locator('.adsbygoogle-box')).toBeVisible();
+});
+
+test.describe('badge count', () => {
+  test.use({ grantOptional: true });
+
+  test('the badge count starts over when a page changes its address by script', async ({
+    context,
+    extensionId,
+    worker,
+  }) => {
+    const dash = await dashboard(context, extensionId);
+    await saveCustom(dash, '||blocked.nexus-test.example^');
+    await expect(dash.getByText('1 ağ kuralı')).toBeVisible();
+    const page = await openPage(context, worker);
+    // Read with the feedback permission, which this run grants; users need not grant it.
+    const badge = () =>
+      worker.evaluate(async () => {
+        const [tab] = (await chrome.tabs.query({})).filter((t) => t.url?.includes('site.nexus'));
+        return chrome.action.getBadgeText({ tabId: tab?.id });
+      });
+    for (const f of ['a', 'b', 'c']) {
+      expect(await loadScript(page, `${host('blocked.nexus-test.example')}/${f}.js`)).toBe('error');
+    }
+    await expect.poll(badge).toBe('3');
+    // Like YouTube moving to the next video: same document, new address.
+    await page.evaluate(() => history.pushState(null, '', '/next'));
+    await expect.poll(badge).not.toBe('3');
+    expect(await loadScript(page, `${host('blocked.nexus-test.example')}/d.js`)).toBe('error');
+    await expect.poll(badge).toBe('1');
+    // A fragment is no new page.
+    await page.evaluate(() => history.pushState(null, '', '/next#part'));
+    expect(await loadScript(page, `${host('blocked.nexus-test.example')}/e.js`)).toBe('error');
+    await expect.poll(badge).toBe('2');
+  });
 });

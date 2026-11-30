@@ -1,3 +1,5 @@
+import { isPopunderUrl } from './signatures.ts';
+
 /** As long as a click lets a page open a window (Chromium's transient activation): ads wait it out. */
 export const POPUP_ARM_MS = 5000;
 
@@ -128,9 +130,21 @@ export function shouldBlockOpen(
   overlay: boolean,
   click: ClickContext = { onControl: false, callers: [] },
 ): boolean {
+  const got = resolved(pageUrl, destUrl || 'about:blank');
+  if (got && isPopunderUrl(got)) return true;
+  // Pop-unders open this very page in a new window, then send one of the two to the ad.
+  const self = (u: string | null) => u?.split('#')[0] === resolved(pageUrl, pageUrl)?.split('#')[0];
+  if (self(got)) return !(clickedHref && self(resolved(pageUrl, clickedHref)));
+  // A window on an image or script is a placeholder the pop-under sends to the ad afterwards.
+  if (
+    got &&
+    !clickedHref &&
+    /\.(?:png|jpe?g|gif|webp|svg|ico|css|js)$/i.test(new URL(got).pathname)
+  ) {
+    return true;
+  }
   if (!isForeignPopup(pageUrl, destUrl)) return false;
   if (overlay) return true;
-  const got = resolved(pageUrl, destUrl || 'about:blank');
   if (clickedHref) {
     const want = resolved(pageUrl, clickedHref);
     return want === null || got === null || !sameDestination(want, got);
@@ -139,4 +153,21 @@ export function shouldBlockOpen(
   if (dest && TRUSTED_DESTINATIONS.has(dest)) return false;
   if (!click.onControl) return true;
   return foreignCaller(pageUrl, got ?? destUrl, click.callers);
+}
+
+/**
+ * Tab-under: the user clicked a link meant for this tab, and a script opens that link in a new tab
+ * instead, so it can send this tab to an ad. The link belongs in this tab.
+ */
+export function isTabUnder(
+  pageUrl: string,
+  destUrl: string,
+  clickedHref: string | null,
+  clickedNewTab: boolean,
+): boolean {
+  // A script opening an outside link in a new tab is common and harmless; tab-unders stay on site.
+  if (!clickedHref || clickedNewTab || isForeignPopup(pageUrl, destUrl)) return false;
+  const doc = (u: string) => resolved(pageUrl, u)?.split('#')[0];
+  const want = doc(clickedHref);
+  return want !== undefined && want === doc(destUrl) && want !== doc(pageUrl);
 }

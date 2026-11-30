@@ -1,6 +1,7 @@
+import { SENSITIVE_FIELDS } from '../engines/security/page-checks.ts';
 import { L } from '../shared/i18n.ts';
 
-const PASSWORD = 'input[type="password"]';
+const PASSWORD = SENSITIVE_FIELDS;
 let active = false;
 let banner: HTMLElement | undefined;
 let observer: MutationObserver | undefined;
@@ -15,7 +16,7 @@ function lock(field: HTMLInputElement): void {
 const lockAll = () => document.querySelectorAll<HTMLInputElement>(PASSWORD).forEach(lock);
 
 const isPassword = (t: EventTarget | null): t is HTMLInputElement =>
-  t instanceof HTMLInputElement && t.type === 'password';
+  t instanceof HTMLInputElement && t.matches(PASSWORD);
 
 function stopTyping(e: Event): void {
   if (!active || !isPassword(e.target)) return;
@@ -23,7 +24,7 @@ function stopTyping(e: Event): void {
   lock(e.target);
 }
 
-/** A form that holds a password field does not send while sign-in is stopped. */
+/** A form that holds a password, card or ID field does not send while sign-in is stopped. */
 function stopSubmit(e: Event): void {
   if (!active || !(e.target instanceof HTMLFormElement) || !e.target.querySelector(PASSWORD))
     return;

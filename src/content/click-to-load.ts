@@ -1,5 +1,5 @@
 import { L } from '../shared/i18n.ts';
-import { send } from '../shared/messages.ts';
+import { send } from '../shared/send.ts';
 
 /** Where embeds sit before their script runs, by who would see the visit once loaded. */
 const EMBEDS: [name: string, selector: string][] = [

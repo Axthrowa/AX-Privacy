@@ -1,5 +1,6 @@
 import type {
   CustomRulesResult,
+  DefaultLevel,
   ExtendedRule,
   FingerprintLevel,
   ListsView,
@@ -17,7 +18,7 @@ import type {
   YoutubeWarnings,
 } from './types.ts';
 import { isValidSite, MAX_KEPT_SITES, siteList } from './site.ts';
-import { SITE_LEVELS, type SiteLevel } from './site-level.ts';
+import { isDefaultLevel, SITE_LEVELS, type SiteLevel } from './site-level.ts';
 import {
   FEATURE_COUNT,
   THRESHOLD_MAX,
@@ -55,6 +56,8 @@ export interface Api {
   'site/expirePauses': { req: NoPayload; res: Settings };
   'site/setProfile': { req: { site: string; profile: Partial<SiteProfile> }; res: Settings };
   'site/setLevel': { req: { site: string; level: SiteLevel }; res: Settings };
+  /** Optimal or full protection for every site without a level of its own. */
+  'settings/setDefaultLevel': { req: { level: DefaultLevel }; res: Settings };
   'env/brave': { req: { isBrave: boolean }; res: Settings };
   'rules/setCustom': { req: { text: string }; res: CustomRulesResult };
   'rules/report': { req: NoPayload; res: CustomRulesResult };
@@ -118,7 +121,11 @@ export interface Api {
   'embed/load': { req: NoPayload; res: null };
   /** AX-Brain model for the ad scanner; null when protection is off for the site. */
   /** `nano`: layer 3 is on and its model ready, so unsure elements may be asked about. */
-  'brain/model': { req: NoPayload; res: { model: BrainModel; nano: boolean } | null };
+  /** `root`: the asking frame's registrable domain, so the page needs no public suffix list. */
+  'brain/model': {
+    req: NoPayload;
+    res: { model: BrainModel; nano: boolean; root: string } | null;
+  };
   /** From the page: is this unsure element an ad? Gemini Nano on the device answers (layer 3). */
   'brain/ask': { req: NanoQuestion; res: boolean | null };
   /** Layer 3 on or off (UI only). */
@@ -421,6 +428,8 @@ export function parseMessage(raw: unknown): Message | null {
       return isValidSite(m.site) && typeof m.paused === 'boolean'
         ? { type: m.type, site: m.site, paused: m.paused }
         : null;
+    case 'settings/setDefaultLevel':
+      return isDefaultLevel(m.level) ? { type: m.type, level: m.level } : null;
     case 'site/setLevel':
       return isValidSite(m.site) && SITE_LEVELS.includes(m.level as SiteLevel)
         ? { type: m.type, site: m.site, level: m.level as SiteLevel }
@@ -536,11 +545,4 @@ export function senderKind(
   return sender.tab ? 'content' : null;
 }
 
-export async function send<K extends MessageType>(
-  type: K,
-  req: Api[K]['req'],
-): Promise<Api[K]['res']> {
-  const reply = (await chrome.runtime.sendMessage({ type, ...req })) as Reply<Api[K]['res']>;
-  if (!reply?.ok) throw new Error(reply?.error ?? 'No reply from background');
-  return reply.data;
-}
+export { send } from './send.ts';

@@ -10,8 +10,12 @@ const RULE_CDN_COOKIES = 8;
 const RULE_ROTATING_ADS = [11, 12];
 // The five standard campaign tags, removed from page addresses while link cleaning is on.
 const RULE_CAMPAIGN_PARAMS = 13;
+// Player ad (VAST) requests, answered empty while the player layer is on (default).
+const RULE_EMPTY_VAST = 14;
 // High-entropy Client Hints, stripped from third-party requests by default.
 const RULE_CLIENT_HINTS = 15;
+// Ad hosts the lists miss.
+const RULE_AD_HOSTS = 23;
 // Brave sends the GPC header itself, so the rule for it is installed only elsewhere.
 const RULE_GPC = 7;
 const defaultRules = (kind: BrowserKind) => [
@@ -19,7 +23,9 @@ const defaultRules = (kind: BrowserKind) => [
   RULE_CDN_COOKIES,
   ...RULE_ROTATING_ADS,
   RULE_CAMPAIGN_PARAMS,
+  RULE_EMPTY_VAST,
   RULE_CLIENT_HINTS,
+  RULE_AD_HOSTS,
 ];
 
 const send = (page: Page, msg: object) => page.evaluate((m) => chrome.runtime.sendMessage(m), msg);
@@ -204,7 +210,7 @@ test('files replaced between browser runs still get the new rules and keep the s
     };
   });
   expect(state.custom).toBe('keep.example##.mine');
-  expect(state.version).toBe(4);
+  expect(state.version).toBe(5);
   expect(state.rulesets).toContain('ublock-unbreak');
   await context.close();
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

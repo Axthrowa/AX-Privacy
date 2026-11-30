@@ -1,7 +1,6 @@
 // Checks that run on the page itself (content scripts): small on purpose, since every page loads
-// them. The address checks with the big brand list live in heuristics.ts, in the background.
-
-import { parse } from 'tldts';
+// them. The address checks with the big brand list and the public suffix list (tldts) live in
+// heuristics.ts, in the background.
 
 /**
  * Brands phishing pages commonly imitate, keyed by the name a lookalike would copy, with the
@@ -35,6 +34,17 @@ export const BRANDS: Readonly<Record<string, readonly string[]>> = {
   vakifbank: ['vakifbank.com.tr'],
   enpara: ['enpara.com'],
   edevlet: ['turkiye.gov.tr'],
+  denizbank: ['denizbank.com'],
+  kuveytturk: ['kuveytturk.com.tr'],
+  sekerbank: ['sekerbank.com.tr'],
+  fibabanka: ['fibabanka.com.tr'],
+  odeabank: ['odeabank.com.tr'],
+  anadolubank: ['anadolubank.com.tr'],
+  alternatifbank: ['alternatifbank.com.tr'],
+  turkiyefinans: ['turkiyefinans.com.tr'],
+  qnbfinansbank: ['qnb.com.tr', 'qnbfinansbank.com'],
+  ingbank: ['ing.com.tr'],
+  papara: ['papara.com'],
   trendyol: ['trendyol.com'],
   hepsiburada: ['hepsiburada.com'],
   sahibinden: ['sahibinden.com'],
@@ -63,22 +73,24 @@ export function isSupportScam(text: string): boolean {
 }
 
 /**
- * Host a password form on `pageUrl` sends to, when that is another site; null otherwise.
- * Phishing kits post stolen passwords to a server of their own.
+ * Fields a fake page wants besides the password: card number, expiry and code, one-time codes and
+ * the Turkish ID number (TC Kimlik No). Locked with the password while sign-in is stopped.
  */
-export function passwordTarget(pageUrl: string, action: string): string | null {
-  let page: URL;
-  let target: URL;
-  try {
-    page = new URL(pageUrl);
-    target = new URL(action, pageUrl);
-  } catch {
-    return null;
-  }
-  if (target.protocol !== 'http:' && target.protocol !== 'https:') return null;
-  const site = (h: string) => parse(h, { allowPrivateDomains: true }).domain ?? h;
-  return site(target.hostname) === site(page.hostname) ? null : target.hostname;
-}
+export const SENSITIVE_FIELDS = [
+  'input[type="password"]',
+  'input[autocomplete^="cc-"]',
+  'input[autocomplete="one-time-code"]',
+  ...[
+    'tckn',
+    'tckimlik',
+    'tc_kimlik',
+    'kimlikno',
+    'cardnumber',
+    'card_number',
+    'cvv',
+    'cvc',
+  ].flatMap((w) => [`input[name*="${w}" i]`, `input[id*="${w}" i]`]),
+].join(', ');
 
 /** Lower case, Turkish and other accents folded, so "Garanti BBVA Şube" reads "garanti bbva sube". */
 const fold = (s: string) =>
@@ -94,6 +106,10 @@ export function brandsNamed(text: string): string[] {
   return Object.keys(BRANDS).filter((b) => said.has(b));
 }
 
+/** Turkish public offices a page names in its title, site name or logo (folded text). */
+const GOV_OFFICE =
+  /\b(?:bakanligi|belediyesi|valiligi|kaymakamligi)\b|cumhurbaskanligi|gelir idaresi|sosyal guvenlik kurumu|emniyet genel mudurlugu|jandarma genel komutanligi/;
+
 /**
  * The brand a sign-in page claims to be (title, site name, logo) while its address is none of that
  * brand's domains; null when it names none or is one of them.
@@ -105,9 +121,10 @@ export function loginBrandMismatch(pageUrl: string, text: string): string | null
   } catch {
     return null;
   }
-  const domain = parse(host, { allowPrivateDomains: true }).domain ?? host;
   const named = brandsNamed(text);
   // A real site of any brand it names (google.com saying "Google, YouTube") is fine.
-  if (named.some((b) => BRANDS[b]?.includes(domain))) return null;
-  return named[0] ?? null;
+  const owns = (d: string) => host === d || host.endsWith(`.${d}`);
+  if (named.some((b) => BRANDS[b]?.some(owns))) return null;
+  // A page dressed as a ministry or municipality claims the state; e-Devlet stands for it.
+  return named[0] ?? (GOV_OFFICE.test(fold(text)) ? 'edevlet' : null);
 }

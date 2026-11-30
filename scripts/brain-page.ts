@@ -2,6 +2,7 @@
 // cosmetic filters would hide (the crawler marks those with `--ax-label: 1`) and returns the
 // 48-feature vectors of a sample of labelled and unlabelled candidates. No page text leaves it.
 import { extractRichFeatures } from '../src/engines/brain/rich.ts';
+import { rootDomain } from '../src/engines/brain/root-domain.ts';
 import { CANDIDATE_SELECTOR, exclusionReason, SKIP_TAGS } from '../src/engines/brain/scorer.ts';
 
 const labelled = (el: Element) =>
@@ -58,6 +59,7 @@ function collect(host: string, maxPositive: number): { y: 0 | 1; f: number[] }[]
   };
   const ctx = {
     currentHost: host,
+    currentRoot: rootDomain(host),
     viewport: { width: innerWidth, height: innerHeight },
     isLateInjected: false,
   };

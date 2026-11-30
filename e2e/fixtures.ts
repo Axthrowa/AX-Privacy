@@ -30,6 +30,7 @@ export const BASE_SCRIPTS = [
   'popups',
   'scriptlets',
   'tw-ads',
+  'video-generic',
   'yt-ads',
   'yt-autoskip',
   'yt-guard',

@@ -75,7 +75,8 @@ export async function forgetAllTrackers(): Promise<void> {
 /** Whether learning runs, and on which sites it may not; set by the settings pass. */
 export interface LearnGate {
   on: boolean;
-  skip: ReadonlySet<string>;
+  /** Whether AX-Brain and the network layer are on for the page's site. */
+  allows(site: string): boolean;
 }
 
 const incognitoTabs = new Map<number, boolean>();
@@ -106,7 +107,7 @@ async function record(
 ): Promise<void> {
   if (!hooks) return;
   const g = await hooks.gate();
-  if (!g.on || g.skip.has(site)) return;
+  if (!g.on || !g.allows(site)) return;
   const m = await load();
   if (known && !m.has(domain)) return;
   const now = Date.now();

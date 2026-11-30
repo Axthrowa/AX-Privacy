@@ -2,6 +2,22 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## Yayınlanmadı
+
+- **Tüm siteler için koruma seviyesi:** popup'ta "Tüm siteler: Optimal / Tam". Optimal genel gizlemeyi ve AX-Brain'i kapatır (daha hafif, site bozma riski düşük); Tam hepsini açar. Her site popup'taki Kapalı / Temel / Optimal / Tam ile kendi seviyesini ayrıca seçebilir; genel ayarla aynı seviyeye dönen site yeniden genel ayarı izler. Varsayılan Tam (önceki davranış).
+- Giriş kilidi ve sayfa güvenlik kontrolleri kozmetik kalkandan bağımsız çalışır.
+- Simgedeki engelleme sayısı, sayfayı yenilemeden adres değiştiren sitelerde (YouTube'da video değiştirmek gibi) yeni sayfada sıfırdan başlar; önceden birikiyordu.
+- Sahte görünen adreste simgedeki kırmızı "!" artık her zaman görünür; önceden yalnız duraklatılmış bir site varken çalışıyordu.
+- YouTube'da sayfayı kaydırdıkça simgedeki sayı artmaz: listelerin engellediği kullanım pingleri (`log_event`, `qoe`) sayfada boş başarılı yanıtla karşılanır, ağa hiç çıkmaz.
+- **Video oynatıcılar:** oynatıcı reklam katmanı artık varsayılan açık (önceden beta, isteğe bağlıydı; eski profillerde bir kez açılır). Fluid Player ve KVS oynatıcıların reklam listesi silinir; herhangi bir reklam sunucusunun `/vast`, `/vast.php`, `/vmap` ... isteğine "reklam yok" yanıtı verilir, video beklemeden başlar.
+- **Türk resmi siteleri:** edu.tr ve k12.tr (okul, üniversite) ve Türkiye'deki bankaların gerçek alan adları popup'ta yeşil kutuyla tanınır; bu adreslerde taklit uyarısı çıkmaz. Banka taklitleri için marka listesi genişledi.
+- **Sahte site koruması:** adında belediye, bakanlık, valilik gibi kamu kurumu geçen devlet dışı adresler uyarı alır. Başlığında veya logosunda bakanlık, belediye, Cumhurbaşkanlığı, Gelir İdaresi, SGK gibi bir kurum adı geçen devlet dışı sayfalarda giriş kilitlenir. Kilit artık şifreyle birlikte kart numarası, CVV, tek kullanımlık kod ve TC Kimlik No alanlarını da kapsar; bu alanlardan biri olan sayfa da denetlenir.
+- **Performans:** her sayfada çalışan betikler küçüldü: sayfa güvenliği 278 KB'tan 8 KB'a, kozmetik 181 KB'tan 13 KB'a, AX-Brain tarayıcısı 299 KB'tan 29 KB'a, çerez bildirimi 268 KB'tan 99 KB'a. Alan adı listesi (tldts) yalnız arka planda.
+- Popup: emoji yerine tema rengini izleyen çizgi ikonlar, okunur yazı boyutları, hareket azaltma tercihine uyum.
+- **Açılır pencereler:** videoya tıklayınca yeni sekme hiç açılmaz. Sayfanın kendini, bir resim veya betik dosyasını yeni pencerede açıp sonra reklama yönlendirmesi (pop-under) ve `creativeId=popup` gibi işaretli reklam adresleri sayfada durdurulur. Aynı sitedeki tıklanan videoyu yeni sekmede açıp eski sekmeyi reklama gönderen siteler (tab-under) için video aynı sekmede açılır, reklam yönlendirmesi durdurulur. Engellenen bir adrese açılan reklam sekmesi hemen kapatılır.
+- Listelerin kaçırdığı birkaç reklam sunucusu ağ düzeyinde engellenir.
+- "Reklamı seç" açılınca hiçbir şey seçmeden Esc ile kapanır.
+
 ## 5.1.0
 
 ### Güvenlik
