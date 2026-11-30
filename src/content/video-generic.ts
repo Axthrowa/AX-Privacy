@@ -115,6 +115,38 @@ const wrappers: Partial<Record<(typeof PLAYER_GLOBALS)[number], (v: unknown) => 
   kt_player: (v) => wrapArg(v, 4, pruneKtFlashvars),
 };
 
+const wrapped = new WeakSet<object>();
+const wrapOnce = (name: (typeof PLAYER_GLOBALS)[number], v: unknown): unknown => {
+  const out = wrappers[name]?.(v) ?? v;
+  if (typeof out === 'function') wrapped.add(out);
+  return out;
+};
+
+/**
+ * A player script that declares `function kt_player() {}` replaces the setter below with a plain
+ * writable value. It runs before the page's next script, so the player is wrapped again right after
+ * each script loads, before the page calls it. On `document`: element load events stop short of
+ * window.
+ */
+document.addEventListener(
+  'load',
+  (e) => {
+    if (!(e.target instanceof HTMLScriptElement)) return;
+    const w = window as unknown as Record<string, unknown>;
+    for (const name of PLAYER_GLOBALS) {
+      const v = w[name];
+      if (typeof v !== 'function' || wrapped.has(v) || !wrappers[name]) continue;
+      try {
+        w[name] = wrapOnce(name, v);
+        wake();
+      } catch {
+        // Read-only: play it as given.
+      }
+    }
+  },
+  true,
+);
+
 for (const name of PLAYER_GLOBALS) {
   if (Object.getOwnPropertyDescriptor(window, name)) {
     wake();
@@ -127,7 +159,7 @@ for (const name of PLAYER_GLOBALS) {
       enumerable: true,
       get: () => value,
       set(v: unknown) {
-        value = wrappers[name]?.(v) ?? v;
+        value = wrapOnce(name, v);
         wake();
       },
     });

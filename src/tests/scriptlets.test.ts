@@ -162,6 +162,46 @@ describe('property traps', () => {
   });
 });
 
+describe('trusted-edit-inbound-object', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stub() {
+    const seen: unknown[] = [];
+    const JSON = { stringify: (v: unknown) => (seen.push(v), 'x') };
+    vi.stubGlobal('window', { JSON });
+    return { JSON, seen };
+  }
+
+  it("passes the page's own object on when the rule changes nothing", () => {
+    // A class with toJSON: a copy would lose it and serialize differently.
+    class Track {
+      lang = 'en';
+      toJSON() {
+        return { languageCode: this.lang };
+      }
+    }
+    const { JSON, seen } = stub();
+    SCRIPTLETS['trusted-edit-inbound-object']?.(
+      'window.JSON.stringify',
+      '0',
+      '[?.attestationRequest]+={"params":"YAHI"}',
+    );
+    const track = new Track();
+    JSON.stringify(track);
+    expect(seen[0]).toBe(track);
+  });
+
+  it('passes an edited copy when the rule matches, leaving the original alone', () => {
+    const { JSON, seen } = stub();
+    SCRIPTLETS['trusted-edit-inbound-object']?.('window.JSON.stringify', '0', '.params="YAHI"');
+    const body = { attestationRequest: {}, params: '' };
+    JSON.stringify(body);
+    expect(seen[0]).not.toBe(body);
+    expect(seen[0]).toMatchObject({ params: 'YAHI' });
+    expect(body.params).toBe('');
+  });
+});
+
 describe('set-cookie-reload', () => {
   afterEach(() => vi.unstubAllGlobals());
 

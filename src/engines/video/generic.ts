@@ -60,10 +60,16 @@ export function pruneFluidOptions(options: unknown): boolean {
   return true;
 }
 
-/** KVS player, `kt_player(id, swf, width, height, flashvars)`: its ads are the `adv_*` flashvars. */
+/**
+ * KVS player, `kt_player(id, swf, width, height, flashvars)`: its ads are the `adv_*` flashvars, and
+ * its ad-blocker check the `protect_block*` ones (a bait page; when it fails to load, the video is
+ * swapped for a "disable your ad blocker" message).
+ */
 export function pruneKtFlashvars(vars: unknown): boolean {
   if (!isObj(vars)) return false;
-  const ads = Object.keys(vars).filter((k) => k.startsWith('adv_'));
+  const ads = Object.keys(vars).filter(
+    (k) => k.startsWith('adv_') || k.startsWith('protect_block'),
+  );
   for (const k of ads) Reflect.deleteProperty(vars, k);
   return ads.length > 0;
 }

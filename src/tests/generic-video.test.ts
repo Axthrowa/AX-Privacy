@@ -36,11 +36,13 @@ describe('Fluid Player and KVS configs', () => {
     expect(pruneFluidOptions({})).toBe(false);
   });
 
-  it('drops the KVS adv_* flashvars only', () => {
+  it('drops the KVS ad and ad-blocker-check flashvars only', () => {
     const vars = {
       video_url: 'v.mp4',
       adv_pre_vast: 'https://ads.example/vast',
       adv_pause_src: 'x',
+      protect_block: 'https://site.example/player/player_ads.html',
+      protect_block_html: '<img src="abdet.jpg">',
     };
     expect(pruneKtFlashvars(vars)).toBe(true);
     expect(vars).toEqual({ video_url: 'v.mp4' });

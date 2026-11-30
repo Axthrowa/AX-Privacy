@@ -373,7 +373,7 @@ export function pruneJson(
   root: unknown,
   paths: readonly string[],
   required: readonly string[] = [],
-): void {
+): boolean {
   const walk = (o: unknown, parts: readonly string[], act: (p: Owner, k: string) => void): void => {
     if (!isObject(o) || parts.length === 0) return;
     const [head = '', ...rest] = parts;
@@ -390,13 +390,15 @@ export function pruneJson(
     walk(root, r.split('.'), () => {
       seen = true;
     });
-    if (!seen) return;
+    if (!seen) return false;
   }
+  let changed = false;
   for (const p of paths) {
     walk(root, p.split('.'), (obj, k) => {
-      Reflect.deleteProperty(obj, k);
+      changed = Reflect.deleteProperty(obj, k) || changed;
     });
   }
+  return changed;
 }
 
 const words = (s = '') => s.split(/\s+/).filter(Boolean);
@@ -1027,17 +1029,28 @@ function clickElement(selectors = '', extraMatch = '', delay = ''): void {
 }
 
 /** Edits (or prunes) an object a page function receives, e.g. the request JSON.stringify writes. */
-function inbound(path = '', position = '0', edit: (arg: unknown) => void): void {
+/**
+ * Edits the argument a page passes to `path` (JSON.stringify, say) on a copy, and passes the copy
+ * only when the edit changed it. A copy loses what JSON relies on (a class's `toJSON`, getters), so
+ * every other call must get the page's own object: these rules sit on calls a page makes all the
+ * time.
+ */
+function inbound(path = '', position = '0', edit: (arg: unknown) => boolean): void {
   const target = ownerOf(path);
   const index = Number(position);
   if (!target || !Number.isInteger(index) || index < 0) return;
+  // Request bodies are plain objects; a class instance is the page's own state, and not cloning it
+  // keeps these rules cheap on pages that serialize all the time.
+  const plain = (v: unknown) => {
+    const proto: unknown = Object.getPrototypeOf(v);
+    return proto === Object.prototype || proto === null || Array.isArray(v);
+  };
   wrap(target[0], target[1], (native, self, args) => {
-    if (isObject(args[index])) {
+    if (isObject(args[index]) && plain(args[index])) {
       try {
         // A copy: the page's own object stays as it was.
         const copy = structuredClone(args[index]);
-        edit(copy);
-        args[index] = copy;
+        if (edit(copy)) args[index] = copy;
       } catch {
         // Functions and other uncloneable values are passed through untouched.
       }

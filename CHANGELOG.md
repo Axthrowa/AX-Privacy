@@ -2,7 +2,16 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
-## Yayınlanmadı
+## 5.3.1
+
+- **YouTube altyazıları:** Optimal ve Tam korumada altyazılar ekranda bir anda topluca görünebiliyordu. `trusted-edit-inbound-object` kuralları (YouTube için listede 9 tane) sayfanın her `JSON.stringify` çağrısına nesnenin bir kopyasını veriyordu; kopya sınıfın `toJSON` ve prototipini kaybettiği için YouTube'un yazdığı veri değişiyordu. Artık kopya yalnız kural gerçekten bir şey değiştirdiğinde kullanılır, sınıf nesneleri hiç kopyalanmaz (daha az iş).
+
+## 5.3.0
+
+- **KVS oynatıcı:** oynatıcının kendi "reklam engelleyiciyi kapatın" kontrolü (`protect_block`) kapatılır; video, yerine uyarı resmi konmadan oynar. `kt_player` sayfaya `function` bildirimiyle tanımlandığında da reklam ayarları (`adv_*`) silinir; önceden bu durumda hiç silinmiyordu, ön reklam istekleri gidiyordu.
+- **Reklamı seç:** seçici sayfanın üstüne saydam bir katman koyar. Başka siteden gelen iframe reklamlar da seçilir, tıklama reklama gitmez. Sayfayı kaplayan görünmez tıklama katmanlarının altındaki öğe seçilir. Sayfa metninin yarısından fazlasını gizleyecek bir kural kaydedilmez, ne yapılacağı söylenir. "Benzerlerini de gizle" sınıfsız bir öğede yalnız aynı yerdeki kardeşlerini seçer; önceden sayfadaki tüm `div`'leri gizleyebiliyordu.
+
+## 5.2.0
 
 - **Tüm siteler için koruma seviyesi:** popup'ta "Tüm siteler: Optimal / Tam". Optimal genel gizlemeyi ve AX-Brain'i kapatır (daha hafif, site bozma riski düşük); Tam hepsini açar. Her site popup'taki Kapalı / Temel / Optimal / Tam ile kendi seviyesini ayrıca seçebilir; genel ayarla aynı seviyeye dönen site yeniden genel ayarı izler. Varsayılan Tam (önceki davranış).
 - Giriş kilidi ve sayfa güvenlik kontrolleri kozmetik kalkandan bağımsız çalışır.
@@ -17,6 +26,7 @@ Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddeleri
 - **Açılır pencereler:** videoya tıklayınca yeni sekme hiç açılmaz. Sayfanın kendini, bir resim veya betik dosyasını yeni pencerede açıp sonra reklama yönlendirmesi (pop-under) ve `creativeId=popup` gibi işaretli reklam adresleri sayfada durdurulur. Aynı sitedeki tıklanan videoyu yeni sekmede açıp eski sekmeyi reklama gönderen siteler (tab-under) için video aynı sekmede açılır, reklam yönlendirmesi durdurulur. Engellenen bir adrese açılan reklam sekmesi hemen kapatılır.
 - Listelerin kaçırdığı birkaç reklam sunucusu ağ düzeyinde engellenir.
 - "Reklamı seç" açılınca hiçbir şey seçmeden Esc ile kapanır.
+- **"Reklam engelleyiciyi kapatın" duvarları:** sayfanın ortasını kaplayan, reklam engelleyiciyi kapatmanızı isteyen kutu (Türkçe, İngilizce, Almanca, Fransızca, İspanyolca, İtalyanca, Lehçe, Hollandaca) arka perdesiyle birlikte kaldırılır; kaydırma kilidi ve içerik bulanıklığı geri alınır. Engelleyici açık kalır. Bilinen tespit kütüphanelerine (FuckAdBlock, BlockAdBlock) "engel yok" yanıtı zaten veriliyordu.
 
 ## 5.1.0
 

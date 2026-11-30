@@ -218,7 +218,10 @@ test('the element picker hides what was clicked, on this site, and does not fire
   };
 
   await start();
-  await p.locator('#promo').hover();
+  // The picker's layer lies over the page, so the mouse goes by position.
+  const promo = await p.locator('#promo').boundingBox();
+  if (!promo) throw new Error('no promo');
+  await p.mouse.move(promo.x + 10, promo.y + 10);
   await p.mouse.down();
   await p.mouse.up();
   expect(await p.evaluate(() => (window as unknown as { __clicked?: boolean }).__clicked)).toBe(
@@ -300,6 +303,67 @@ test('the element picker reaches into a same-origin frame', async ({ context, ex
   await p.getByRole('button', { name: 'Bu sitede gizle' }).click();
   await expect(frame.locator('#inner-ad')).toBeHidden();
   await expect(frame.locator('p')).toBeVisible();
+  server.close();
+});
+
+test('the element picker sees through click-catching layers and over frames of other sites, and will not hide most of the page', async ({
+  context,
+  extensionId,
+}) => {
+  const filler = '<p>' + 'Uzun bir makale metni. '.repeat(40) + '</p>';
+  const { port, server } = await startServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(
+      req.url === '/ad'
+        ? page(`<div style="height:250px;background:#fc0">ad</div>`)
+        : page(`<div id="wrap"><div id="article">${filler}</div>
+          <iframe id="ad" src="http://other.nexus-test.example:${port}/ad" style="width:300px;height:250px;border:0"></iframe>
+          <div><div style="height:20px">a</div><div style="height:20px">b</div></div></div>
+          <a id="catch" href="/x" style="position:fixed;inset:0;z-index:99"></a>`),
+    );
+  });
+  const url = `http://${SITE}:${port}/`;
+  const p = await context.newPage();
+  await p.goto(url);
+  const ui = await context.newPage();
+  await ui.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  const start = async () => {
+    await ui.evaluate(async (u) => {
+      const [tab] = await chrome.tabs.query({ url: u });
+      await chrome.runtime.sendMessage({ type: 'picker/start', tabId: tab?.id });
+    }, url);
+    await p.bringToFront();
+    await expect(p.getByRole('dialog', { name: 'Öğe gizleme' })).toBeVisible();
+  };
+  const clickAt = async (selector: string) => {
+    const b = await p.locator(selector).first().boundingBox();
+    if (!b) throw new Error(`no ${selector}`);
+    await p.mouse.move(b.x + 10, b.y + 10);
+    await p.mouse.down();
+    await p.mouse.up();
+  };
+
+  // The ad frame from another site, under a page-wide transparent link.
+  await start();
+  await clickAt('#ad');
+  await expect(p.getByRole('dialog').locator('code')).toHaveText('#ad');
+  await expect(p.getByRole('button', { name: 'Bu sitede gizle' })).toBeEnabled();
+  await p.keyboard.press('Escape');
+
+  // The article's wrapper would take the page with it: saving is refused.
+  await start();
+  await clickAt('#article');
+  await p.getByRole('button', { name: 'Üst öğe' }).click();
+  await expect(p.getByText('Bu seçim sayfanın çoğunu gizler')).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Bu sitede gizle' })).toBeDisabled();
+  await p.keyboard.press('Escape');
+
+  // "Similar" on a block with no class stays among its siblings, not every div on the page.
+  await start();
+  await clickAt('#wrap > div:last-child > div');
+  await p.getByRole('checkbox', { name: 'Benzerlerini de gizle' }).check();
+  await expect(p.getByText('2 öğe gizlenecek')).toBeVisible();
+  await p.keyboard.press('Escape');
   server.close();
 });
 

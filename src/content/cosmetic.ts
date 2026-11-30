@@ -7,6 +7,8 @@ import {
 import { decodeTokens, knownFeatures } from '../engines/adblock/generic-tokens.ts';
 import { domKey, startKey, type CachedStyle } from '../shared/cosmetic-cache.ts';
 import { send } from '../shared/send.ts';
+// Walls asking to turn the ad blocker off go with the hiding.
+import './adblock-wall.ts';
 import { hostMatches } from '../shared/site.ts';
 import type { ExtendedRule, Settings } from '../shared/types.ts';
 

@@ -13,6 +13,7 @@ declare global {
 const CSS_TEXT = `
 :host { all: initial; }
 [hidden] { display: none !important; }
+#shield { position: fixed; inset: 0; z-index: 2147483645; cursor: crosshair; }
 #box { position: fixed; pointer-events: none; z-index: 2147483646; box-sizing: border-box;
   border: 2px solid #e8590c; background: rgba(232, 89, 12, .25); display: none; }
 #panel { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2147483647;
@@ -54,6 +55,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''): HTMLEleme
   return node;
 }
 
+// Lies over the whole page while choosing: clicks over another site's ad frame reach the picker,
+// not the ad, and nothing on the page fires.
+const shield = el('div');
+shield.id = 'shield';
 const box = el('div');
 box.id = 'box';
 const panel = el('div');
@@ -83,11 +88,11 @@ const zapButton = el('button', L('Geçici sil', 'Remove for now'));
 const cancelButton = el('button', L('Bitti', 'Done'));
 for (const b of [parentButton, saveButton, zapButton]) b.disabled = true;
 panel.append(hint, code, similarLabel, saveButton, zapButton, parentButton, cancelButton);
-root.append(box, panel);
+root.append(shield, box, panel);
 
 let picked: Element | null = null;
 
-const inPanel = (e: Event) => e.composedPath().includes(host);
+const inPanel = (e: Event) => e.composedPath().includes(panel);
 const isRoot = (t: Element) => t === t.ownerDocument.documentElement || t === t.ownerDocument.body;
 const selectable = (t: Element | null) => (t && !isRoot(t) && t !== host ? t : null);
 
@@ -101,14 +106,39 @@ function frameDoc(f: Element): Document | null {
   }
 }
 
+/**
+ * A see-through layer over much of the page with nothing in it: sites lay these over the content to
+ * catch clicks. The picker looks through it to what can be seen.
+ */
+function emptyLayer(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  if (!view) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < view.innerWidth * 0.5 || r.height < view.innerHeight * 0.5) return false;
+  const s = view.getComputedStyle(el);
+  const clear = s.backgroundColor === 'rgba(0, 0, 0, 0)' || Number(s.opacity) < 0.05;
+  return (
+    clear &&
+    s.backgroundImage === 'none' &&
+    !el.textContent?.trim() &&
+    !el.querySelector('img,picture,video,iframe,canvas,svg,embed,object')
+  );
+}
+
+/** The element seen at a point of `doc`: past the picker's own layer and empty click-catchers. */
+function seenAt(doc: Document, x: number, y: number): Element | null {
+  const stack = doc.elementsFromPoint(x, y).filter((e) => e !== host);
+  return stack.find((e) => !emptyLayer(e)) ?? stack[0] ?? null;
+}
+
 /** The element at a point of `doc`'s viewport, looking into same-origin frames. */
 function at(doc: Document, x: number, y: number): Element | null {
-  let el = doc.elementFromPoint(x, y);
+  let el = seenAt(doc, x, y);
   for (let inner = el && frameDoc(el); el && inner; inner = frameDoc(el)) {
     const r = el.getBoundingClientRect();
     x -= r.left + el.clientLeft;
     y -= r.top + el.clientTop;
-    const next = inner.elementFromPoint(x, y);
+    const next = seenAt(inner, x, y);
     if (!next) break;
     el = next;
   }
@@ -158,19 +188,42 @@ function outline(target: Element | null): void {
 const selector = () =>
   picked ? (similarBox.checked ? similarSelector(picked) : uniqueSelector(picked)) : '';
 
+/**
+ * The rule would take most of the page with it: the matches hold over half its text. Usually a
+ * wrapper was picked, or "similar" grew to every block like it.
+ */
+function tooBroad(doc: Document, matches: Element[]): boolean {
+  const all = doc.body?.innerText.length ?? 0;
+  if (all < 300) return false;
+  let hidden = 0;
+  for (const m of matches) {
+    if (!matches.some((o) => o !== m && o.contains(m)))
+      hidden += (m as HTMLElement).innerText?.length ?? 0;
+  }
+  return hidden > all / 2;
+}
+
 function show(): void {
   if (!picked) return;
   const s = selector();
-  const count = picked.ownerDocument.querySelectorAll(s).length;
+  const doc = picked.ownerDocument;
+  const matches = [...doc.querySelectorAll(s)];
+  const broad = tooBroad(doc, matches);
   code.textContent = s;
   code.hidden = false;
   similarLabel.hidden = false;
-  hint.className = '';
-  hint.textContent = L(
-    `${count} öğe gizlenecek. Sayfa bozulursa kural Kontrol panelinden silinebilir.`,
-    `${count} elements will be hidden. If the page breaks, the rule can be removed in the Dashboard.`,
-  );
-  saveButton.disabled = false;
+  hint.className = broad ? 'error' : '';
+  hint.textContent = broad
+    ? L(
+        `Bu seçim sayfanın çoğunu gizler (${matches.length} öğe). Reklamın kendisine tıklayın ya da ↓ ile içine inin.`,
+        `This would hide most of the page (${matches.length} elements). Click the ad itself, or go into it with ↓.`,
+      )
+    : L(
+        `${matches.length} öğe gizlenecek. Sayfa bozulursa kural Kontrol panelinden silinebilir.`,
+        `${matches.length} elements will be hidden. If the page breaks, the rule can be removed in the Dashboard.`,
+      );
+  // Removing for now stays possible: a reload brings everything back.
+  saveButton.disabled = broad;
   zapButton.disabled = false;
   parentButton.disabled = selectable(picked.parentElement) === null;
   outline(picked);
@@ -218,7 +271,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === 'Enter' && picked && !inPanel(e)) {
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.isTrusted) save();
+    if (e.isTrusted && !saveButton.disabled) save();
     return;
   }
   // The panel has no text field, so Delete means the same there.

@@ -33,9 +33,18 @@ function own(el: Element): string {
   return ownSelector(el.tagName, el.id, [...el.classList], CSS.escape);
 }
 
-/** Every element like this one. */
+/**
+ * Every element like this one. A bare tag (`div`) would match the whole page, so an element without
+ * a stable id or class stands for its siblings of the same tag under the same parent.
+ */
 export function similarSelector(el: Element): string {
-  return own(el);
+  const self = own(el);
+  if (/[.#]/.test(self)) return self;
+  const parent = el.parentElement;
+  if (!parent || parent === el.ownerDocument.documentElement || parent === el.ownerDocument.body) {
+    return uniqueSelector(el);
+  }
+  return `${uniqueSelector(parent)} > ${self}`;
 }
 
 /** This element only: walks up from it until the path is unique in the document. */

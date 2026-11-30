@@ -19,6 +19,17 @@ const PAGE = () => `<!doctype html><title>adblock</title>
 <a id="pop" href="${host('popup.nexus-test.example')}/landing" target="_blank">pop</a>
 <a id="fine" href="${host('fine.nexus-test.example')}/page" target="_blank">fine</a>`;
 
+// A wall that shows a while after load, as real ones do: box, backdrop, scroll lock, blur.
+const WALL = `<!doctype html><title>wall</title>
+<style>body{overflow:hidden;margin:0} main{filter:blur(6px);height:3000px}</style>
+<main>ARTICLE</main>
+<script>setTimeout(() => {
+  document.body.insertAdjacentHTML('beforeend',
+    '<div id="shade" style="position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9998"></div>' +
+    '<div id="wall" style="position:fixed;top:30%;left:30%;width:40%;height:40%;background:#fff;z-index:9999">' +
+    "<b>You're using an ad blocker.</b><p>To view this video, please disable your ad blocker for our site.</p></div>");
+}, 500);</script>`;
+
 const USER_LIST = `! Title: AX e2e list
 ||userlist.nexus-test.example^
 ##.user-list-ad`;
@@ -29,6 +40,9 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   if (req.url === '/list.txt') {
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end(USER_LIST);
+  } else if (req.url === '/wall') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(WALL);
   } else if (req.url === '/' || req.url === '/page' || req.url === '/landing') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE());
@@ -393,4 +407,21 @@ test.describe('badge count', () => {
     expect(await loadScript(page, `${host('blocked.nexus-test.example')}/e.js`)).toBe('error');
     await expect.poll(badge).toBe('2');
   });
+});
+
+test('a "disable your ad blocker" wall is taken down and the page scrolls again', async ({
+  context,
+  worker,
+}) => {
+  await openPage(context, worker);
+  const page = await context.newPage();
+  await page.goto(`${host('site.nexus-test.example')}/wall`);
+  // Not just "not there yet": the wall came and was taken down.
+  await expect(page.locator('#wall')).toHaveAttribute('data-ax-wall', '1');
+  await expect(page.locator('#wall')).toBeHidden();
+  await expect(page.locator('#shade')).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.body).overflowY))
+    .not.toBe('hidden');
+  await expect(page.locator('main')).toHaveCSS('filter', 'none');
 });
