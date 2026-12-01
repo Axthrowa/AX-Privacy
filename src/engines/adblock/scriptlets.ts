@@ -193,6 +193,8 @@ export function compileScriptlets(lines: readonly string[]): {
     byHost.set(host, calls);
   };
   for (const line of lines) {
+    // `! a.com,b.com##+js(...)` is a rule the list turned off; b.com would still get it.
+    if (line.startsWith('!')) continue;
     const m = LINE_RE.exec(line);
     if (!m) continue;
     const [, hostList = '', at, body = ''] = m;

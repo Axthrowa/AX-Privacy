@@ -35,19 +35,22 @@ const run = (calls: ReturnType<typeof callsFor>) => {
 const calls = youtubeBackedOff() ? [] : callsFor(tables, host);
 run(calls);
 
-// Rows from list updates newer than this build (content/scriptlets-delta.ts), once per page. The
-// page could send this event too, but only to run packaged scriptlets on itself.
+// Rows from list updates newer than this build (content/scriptlets-delta.ts). The page could send
+// this event too, but only to run packaged scriptlets on itself. So a forged event sent first
+// cannot use up the real one, the listener stays; on window in the capture phase, registered before
+// any page script, a page listener cannot stop it from arriving.
 const done = new Set(calls.map((c) => JSON.stringify(c)));
 const onDelta = (e: Event) => {
-  document.removeEventListener('ax-sl-delta', onDelta);
   if (youtubeBackedOff()) return;
   try {
     const detail = (e as CustomEvent<unknown>).detail;
     const more = typeof detail === 'string' ? (JSON.parse(detail) as unknown) : null;
     if (!Array.isArray(more) || !more.every((t) => typeof t === 'string')) return;
-    run(callsFor(more as string[], host).filter((c) => !done.has(JSON.stringify(c))));
+    const fresh = callsFor(more as string[], host).filter((c) => !done.has(JSON.stringify(c)));
+    for (const c of fresh) done.add(JSON.stringify(c));
+    run(fresh);
   } catch {
     // A malformed delta changes nothing.
   }
 };
-document.addEventListener('ax-sl-delta', onDelta);
+addEventListener('ax-sl-delta', onDelta, true);

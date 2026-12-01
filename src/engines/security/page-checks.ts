@@ -106,6 +106,15 @@ export function brandsNamed(text: string): string[] {
   return Object.keys(BRANDS).filter((b) => said.has(b));
 }
 
+/** Hosts on a brand's domain where anyone can publish a page, a sign-in form included. */
+const USER_CONTENT = [
+  'sites.google.com',
+  'docs.google.com',
+  'script.google.com',
+  'forms.office.com',
+  'onedrive.live.com',
+];
+
 /** Turkish public offices a page names in its title, site name or logo (folded text). */
 const GOV_OFFICE =
   /\b(?:bakanligi|belediyesi|valiligi|kaymakamligi)\b|cumhurbaskanligi|gelir idaresi|sosyal guvenlik kurumu|emniyet genel mudurlugu|jandarma genel komutanligi/;
@@ -122,8 +131,10 @@ export function loginBrandMismatch(pageUrl: string, text: string): string | null
     return null;
   }
   const named = brandsNamed(text);
-  // A real site of any brand it names (google.com saying "Google, YouTube") is fine.
-  const owns = (d: string) => host === d || host.endsWith(`.${d}`);
+  const under = (d: string) => host === d || host.endsWith(`.${d}`);
+  // A real site of any brand it names (google.com saying "Google, YouTube") is fine; a page
+  // anyone can publish on a brand's domain (sites.google.com) is not that brand's own.
+  const owns = (d: string) => under(d) && !USER_CONTENT.some(under);
   if (named.some((b) => BRANDS[b]?.some(owns))) return null;
   // A page dressed as a ministry or municipality claims the state; e-Devlet stands for it.
   return named[0] ?? (GOV_OFFICE.test(fold(text)) ? 'edevlet' : null);

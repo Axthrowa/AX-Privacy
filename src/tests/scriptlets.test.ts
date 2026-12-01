@@ -73,6 +73,12 @@ describe('scriptlet compiler', () => {
     expect(callsFor([rule, allOff], 'site.example')).toEqual([]);
   });
 
+  it('leaves rules a list commented out off for every host they name', () => {
+    const t = tableOf('! a.example,b.example##+js(aopr, a)', '!c.example#@#+js(aopr, b)');
+    expect(callsFor([t], 'b.example')).toEqual([]);
+    expect(t).not.toContain('!');
+  });
+
   it('never turns a regex-scoped rule into a rule for every site', () => {
     const out = compileScriptlets(['/^a.+\\.example$/##+js(nowoif)']);
     expect(out.skipped).toBe(1);

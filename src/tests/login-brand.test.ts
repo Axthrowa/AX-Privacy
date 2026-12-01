@@ -21,6 +21,10 @@ describe('sign-in page brand check', () => {
       loginBrandMismatch('https://accounts.google.com/', 'Sign in - Google Accounts'),
     ).toBeNull();
     expect(loginBrandMismatch('https://shop.example/login', 'Example Shop - Log in')).toBeNull();
+    // A page anyone can publish on google.com is not Google's own, whatever brands it names.
+    expect(
+      loginBrandMismatch('https://sites.google.com/view/x', 'PayPal Google Sign in'),
+    ).not.toBeNull();
   });
 
   it('accepts only known brands from the page and reports a high finding', () => {

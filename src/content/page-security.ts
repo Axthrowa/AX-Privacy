@@ -8,16 +8,21 @@ import {
 import { send } from '../shared/send.ts';
 import { blockLogin } from './login-guard.ts';
 
-// Isolated-world half of miner-guard.ts: passes its verdict to the background, once per frame.
-
-let sent = 0;
-document.addEventListener('ax-miner', (e) => {
-  if (!(e instanceof CustomEvent) || sent >= 2) return;
-  const verdict = e.detail as unknown;
-  if (verdict !== 'stop' && verdict !== 'warn') return;
-  sent++;
-  void send('security/miner', { stopped: verdict === 'stop' }).catch(() => undefined);
-});
+// Isolated-world half of miner-guard.ts: passes each verdict to the background once per frame.
+// One per kind, so forged 'warn' events cannot use up the report of a real 'stop'; on window in
+// the capture phase, so a page listener cannot stop the event first.
+const sent = new Set<string>();
+addEventListener(
+  'ax-miner',
+  (e) => {
+    if (!(e instanceof CustomEvent)) return;
+    const verdict = e.detail as unknown;
+    if ((verdict !== 'stop' && verdict !== 'warn') || sent.has(verdict)) return;
+    sent.add(verdict);
+    void send('security/miner', { stopped: verdict === 'stop' }).catch(() => undefined);
+  },
+  true,
+);
 
 // Password typed over plain http: checked at load and when a later-added field gets focus.
 if (location.protocol === 'http:' && window === window.top) {

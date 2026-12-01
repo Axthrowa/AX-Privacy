@@ -2,7 +2,7 @@
   {
     "id": "easylist",
     "version": "202611171551",
-    "builtAt": "2026-11-23T22:00:00.615Z",
+    "builtAt": "2026-12-01T11:13:46.171Z",
     "lines": 77532,
     "includes": [],
     "engineBytes": 1105849,
@@ -23,7 +23,7 @@
   {
     "id": "easyprivacy",
     "version": "202611171551",
-    "builtAt": "2026-11-23T22:00:00.858Z",
+    "builtAt": "2026-12-01T11:13:46.440Z",
     "lines": 57456,
     "includes": [],
     "engineBytes": 737,
@@ -46,7 +46,7 @@
   {
     "id": "ublock",
     "version": "Mon, 09 Nov 2026 13:40:40 +0000",
-    "builtAt": "2026-11-23T22:00:01.179Z",
+    "builtAt": "2026-12-01T11:13:46.786Z",
     "lines": 34227,
     "includes": [
       "filters-general.txt",
@@ -95,7 +95,7 @@
   {
     "id": "ublock-unbreak",
     "version": "Mon, 16 Nov 2026 03:25:26 +0000",
-    "builtAt": "2026-11-23T22:00:01.223Z",
+    "builtAt": "2026-12-01T11:13:46.825Z",
     "lines": 4445,
     "includes": [],
     "engineBytes": 18753,
@@ -123,7 +123,7 @@
   {
     "id": "ublock-quick-fixes",
     "version": "Tue, 17 Nov 2026 02:41:18 +0000",
-    "builtAt": "2026-11-23T22:00:01.235Z",
+    "builtAt": "2026-12-01T11:13:46.837Z",
     "lines": 548,
     "includes": [],
     "engineBytes": 9673,
@@ -148,7 +148,7 @@
   {
     "id": "brave-unbreak",
     "version": null,
-    "builtAt": "2026-11-23T22:00:01.248Z",
+    "builtAt": "2026-12-01T11:13:46.852Z",
     "lines": 1526,
     "includes": [],
     "engineBytes": 10889,
@@ -169,7 +169,7 @@
   {
     "id": "ublock-privacy",
     "version": "Mon, 16 Nov 2026 05:04:35 +0000",
-    "builtAt": "2026-11-23T22:00:01.271Z",
+    "builtAt": "2026-12-01T11:13:46.875Z",
     "lines": 3000,
     "includes": [
       "resource-abuse.txt"
@@ -201,7 +201,7 @@
   {
     "id": "pgl",
     "version": null,
-    "builtAt": "2026-11-23T22:00:01.288Z",
+    "builtAt": "2026-12-01T11:13:46.908Z",
     "lines": 3566,
     "includes": [],
     "engineBytes": 325,
@@ -218,7 +218,7 @@
   {
     "id": "adguard-tr",
     "version": "2.0.69.97",
-    "builtAt": "2026-11-23T22:00:01.357Z",
+    "builtAt": "2026-12-01T11:13:46.994Z",
     "lines": 8051,
     "includes": [],
     "engineBytes": 381893,
@@ -242,7 +242,7 @@
   {
     "id": "adguard-urltracking",
     "version": "2.0.14.85",
-    "builtAt": "2026-11-23T22:00:01.401Z",
+    "builtAt": "2026-12-01T11:13:47.045Z",
     "lines": 4087,
     "includes": [],
     "engineBytes": 417,
@@ -265,7 +265,7 @@
   {
     "id": "easylist-cookie",
     "version": "2026-11-16 23:00 UTC",
-    "builtAt": "2026-11-23T22:00:01.580Z",
+    "builtAt": "2026-12-01T11:13:47.238Z",
     "lines": 29288,
     "includes": [
       "easylist_cookie_specific_uBO.txt"
@@ -284,7 +284,7 @@
   {
     "id": "adguard-popups",
     "version": "2.0.87.98",
-    "builtAt": "2026-11-23T22:00:01.794Z",
+    "builtAt": "2026-12-01T11:13:47.465Z",
     "lines": 23887,
     "includes": [],
     "engineBytes": 1254117,
@@ -305,7 +305,7 @@
   {
     "id": "ublock-badware",
     "version": "Mon, 16 Nov 2026 05:36:08 +0000",
-    "builtAt": "2026-11-23T22:00:01.833Z",
+    "builtAt": "2026-12-01T11:13:47.511Z",
     "lines": 6485,
     "includes": [],
     "engineBytes": 19009,
@@ -331,7 +331,7 @@
   {
     "id": "ublock-resource-abuse",
     "version": "Wed, 11 Nov 2026 15:49:48 +0000",
-    "builtAt": "2026-11-23T22:00:01.836Z",
+    "builtAt": "2026-12-01T11:13:47.514Z",
     "lines": 163,
     "includes": [],
     "engineBytes": 537,
@@ -348,7 +348,7 @@
   {
     "id": "urlhaus",
     "version": "2026-11-17T12:10:13Z",
-    "builtAt": "2026-11-23T22:00:01.847Z",
+    "builtAt": "2026-12-01T11:13:47.526Z",
     "lines": 1811,
     "includes": [],
     "engineBytes": 325,

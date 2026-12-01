@@ -2,6 +2,17 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.3.3
+
+- **Sahte giriş uyarısı atlatılamaz:** herkesin sayfa yayımlayabildiği marka adresleri (`sites.google.com`, `docs.google.com`, `script.google.com`, `forms.office.com`, `onedrive.live.com`) artık o markanın kendi sitesi sayılmaz. Önceden böyle bir sayfa başlığına "Google" da yazınca, taklit ettiği başka markanın (örneğin PayPal) uyarısı çıkmıyordu.
+- **Liste güncellemesi scriptlet'leri:** sayfa, eklentinin olayını taklit edip önce kendisi gönderirse gerçek güncel kurallar o sayfada hiç çalışmıyordu. Dinleyici artık açık kalır, aynı kuralı iki kez çalıştırmaz ve sayfa dinleyicilerinden önce yakalar.
+- **Kripto madenci bildirimi:** sayfa sahte "uyarı" olaylarıyla gerçek "durduruldu" bildirimini bastıramaz; her tür bir kez bildirilir.
+
+## 5.3.2
+
+- **Kapatılmış scriptlet kuralları:** listelerde yorum satırına alınmış (`! a.com,b.com##+js(...)`) kurallar, satırdaki ilk siteden sonraki sitelerde yine çalışıyordu (örneğin `play.max.com`, `motorsport.com`, `derstandard.de`). Yorum satırları artık hiç derlenmez; hem paketteki tablolar hem liste güncellemeleri düzelir.
+- Arşivdeki eski v4 JavaScript sürümü (`legacy/`) depodan kaldırıldı; derlenmiyor ve test edilmiyordu. Git geçmişinde duruyor.
+
 ## 5.3.1
 
 - **YouTube altyazıları:** Optimal ve Tam korumada altyazılar ekranda bir anda topluca görünebiliyordu. `trusted-edit-inbound-object` kuralları (YouTube için listede 9 tane) sayfanın her `JSON.stringify` çağrısına nesnenin bir kopyasını veriyordu; kopya sınıfın `toJSON` ve prototipini kaybettiği için YouTube'un yazdığı veri değişiyordu. Artık kopya yalnız kural gerçekten bir şey değiştirdiğinde kullanılır, sınıf nesneleri hiç kopyalanmaz (daha az iş).

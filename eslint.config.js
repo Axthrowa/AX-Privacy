@@ -13,8 +13,6 @@ export default tseslint.config(
       'public/surrogates/**',
       'public/scriptlets/**',
       'public/content/generic-tokens.js',
-      // Archived v4 JS line, not built or linted
-      'legacy/**',
     ],
   },
   js.configs.recommended,
