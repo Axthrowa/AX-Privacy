@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.4.0
+
+- **Arayüz bileşenleri Radix Primitives ile:** popup ve paneldeki tüm açma/kapama anahtarları (`@radix-ui/react-switch`) ile popup'taki site ve "Tüm siteler" seviye seçicileri (`@radix-ui/react-toggle-group`) Radix bileşenlerine geçti. Seviye seçicilerde ok tuşlarıyla gezinme ve tutarlı odak artık hazır geliyor. Görünüm ve metinler aynı kaldı; kütüphane stil, font ya da dış istek getirmez.
+
 ## 5.3.3
 
 - **Sahte giriş uyarısı atlatılamaz:** herkesin sayfa yayımlayabildiği marka adresleri (`sites.google.com`, `docs.google.com`, `script.google.com`, `forms.office.com`, `onedrive.live.com`) artık o markanın kendi sitesi sayılmaz. Önceden böyle bir sayfa başlığına "Google" da yazınca, taklit ettiği başka markanın (örneğin PayPal) uyarısı çıkmıyordu.

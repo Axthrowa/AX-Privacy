@@ -1,4 +1,6 @@
+import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { Icon } from './Icon.tsx';
+import { Switch } from './Toggle.tsx';
 import { useEffect, useState } from 'react';
 import { L } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
@@ -12,7 +14,13 @@ import { matrixVerdict, parseMatrix, setCell } from '../engines/core/matrix.ts';
 import { siteKey } from '../shared/url.ts';
 import { Fix } from './Fix.tsx';
 import { mount } from './mount.tsx';
-import { DEFAULT_LEVELS, levelOf, SITE_LEVELS, type SiteLevel } from '../shared/site-level.ts';
+import {
+  DEFAULT_LEVELS,
+  isDefaultLevel,
+  levelOf,
+  SITE_LEVELS,
+  type SiteLevel,
+} from '../shared/site-level.ts';
 
 const LEVEL_NAME: Record<SiteLevel, string> = {
   off: L('Kapalı', 'Off'),
@@ -463,20 +471,14 @@ function CustomLists({
                           ? L(`+${l.stats.dnrRules} kural`, `+${l.stats.dnrRules} rules`)
                           : L('Bekliyor', 'Pending')}
                     </span>
-                    <label className="switch switch-sm">
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        aria-label={l.url}
-                        checked={l.enabled}
-                        onChange={(e) =>
-                          onChange(
-                            send('userList/setEnabled', { url: l.url, enabled: e.target.checked }),
-                          )
-                        }
-                      />
-                      <span className="slider" />
-                    </label>
+                    <Switch
+                      small
+                      aria-label={l.url}
+                      checked={l.enabled}
+                      onChange={(enabled) =>
+                        onChange(send('userList/setEnabled', { url: l.url, enabled }))
+                      }
+                    />
                     <button
                       type="button"
                       className="btn-delete-filter"
@@ -756,25 +758,27 @@ function Popup() {
             </span>
           </button>
           {site !== null && settings && state.enabled && (
-            <div
+            <ToggleGroup.Root
+              type="single"
               className="level-row"
               role="radiogroup"
               aria-label={L('Koruma seviyesi', 'Protection level')}
+              value={siteLevel ?? ''}
+              onValueChange={(level) =>
+                level && void run(() => send('site/setLevel', { site, level: level as SiteLevel }))
+              }
             >
               {SITE_LEVELS.map((level) => (
-                <button
+                <ToggleGroup.Item
                   key={level}
-                  type="button"
-                  role="radio"
-                  aria-checked={siteLevel === level}
-                  className={`level-btn${siteLevel === level ? ' level-on' : ''}`}
+                  value={level}
+                  className="level-btn"
                   title={LEVEL_HINT[level]}
-                  onClick={() => void run(() => send('site/setLevel', { site, level }))}
                 >
                   {LEVEL_NAME[level]}
-                </button>
+                </ToggleGroup.Item>
               ))}
-            </div>
+            </ToggleGroup.Root>
           )}
           {site !== null && settings && state.enabled && (
             <p className="level-hint">
@@ -787,26 +791,28 @@ function Popup() {
             </p>
           )}
           {settings && state.enabled && (
-            <div
+            <ToggleGroup.Root
+              type="single"
               className="level-row"
               role="radiogroup"
               aria-label={L('Tüm sitelerde koruma', 'Protection on all sites')}
+              value={settings.defaultLevel}
+              onValueChange={(level) =>
+                isDefaultLevel(level) && void run(() => send('settings/setDefaultLevel', { level }))
+              }
             >
               <span className="level-label">{L('Tüm siteler', 'All sites')}</span>
               {DEFAULT_LEVELS.map((level) => (
-                <button
+                <ToggleGroup.Item
                   key={level}
-                  type="button"
-                  role="radio"
-                  aria-checked={settings.defaultLevel === level}
-                  className={`level-btn${settings.defaultLevel === level ? ' level-on' : ''}`}
+                  value={level}
+                  className="level-btn"
                   title={LEVEL_HINT[level]}
-                  onClick={() => void run(() => send('settings/setDefaultLevel', { level }))}
                 >
                   {LEVEL_NAME[level]}
-                </button>
+                </ToggleGroup.Item>
               ))}
-            </div>
+            </ToggleGroup.Root>
           )}
           {site !== null && settings?.privacy.blockThirdPartyScripts && state.enabled && (
             <button
@@ -992,22 +998,17 @@ function Popup() {
                 <div className="module-title">{m.title}</div>
                 <div className="module-desc">{m.desc}</div>
               </div>
-              <label className="switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label={m.title}
-                  checked={m.checked}
-                  disabled={m.id !== 'all' && !state.enabled}
-                  onChange={(e) =>
-                    void run(async () => {
-                      await m.set(e.target.checked);
-                      if (m.id === 'security') setLists(await send('lists/get', {}));
-                    })
-                  }
-                />
-                <span className="slider" />
-              </label>
+              <Switch
+                aria-label={m.title}
+                checked={m.checked}
+                disabled={m.id !== 'all' && !state.enabled}
+                onChange={(on) =>
+                  void run(async () => {
+                    await m.set(on);
+                    if (m.id === 'security') setLists(await send('lists/get', {}));
+                  })
+                }
+              />
             </div>
           ))}
         </section>

@@ -158,39 +158,40 @@ button.link {
   cursor: default;
 }
 
-/* The popup's switch, shared by both pages. */
+/* The popup's switch (Radix Switch: button.switch > span.slider), shared by both pages. */
 .switch {
+  all: unset;
   position: relative;
   display: inline-block;
   width: 36px;
   height: 20px;
   flex-shrink: 0;
+  border-radius: 20px;
+  background-color: #334155;
+  cursor: pointer;
+  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.switch input {
-  /* Invisible but the size of the switch, so the whole switch takes the click and focus. */
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
+.switch[data-state='checked'] {
+  background-color: var(--on);
+}
+
+.switch:disabled {
+  cursor: default;
+}
+
+/* .toggle.disabled already dims the whole row. */
+.toggle .switch:disabled {
+  opacity: 1;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .slider {
   position: absolute;
-  cursor: pointer;
-  inset: 0;
-  background-color: #334155;
-  transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  border-radius: 20px;
-}
-
-.slider:before {
-  position: absolute;
-  content: '';
   height: 14px;
   width: 14px;
   left: 3px;
@@ -201,17 +202,8 @@ button.link {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-input:checked + .slider {
-  background-color: var(--on);
-}
-
-input:checked + .slider:before {
+.slider[data-state='checked'] {
   transform: translateX(16px);
-}
-
-input:focus-visible + .slider {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .muted,
