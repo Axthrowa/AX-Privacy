@@ -20,6 +20,9 @@ export const YOUTUBE_SITES = ['youtube.com', 'youtube-nocookie.com', 'youtubekid
 /** Sites the Twitch playlist filter runs on, subdomains included (www, player, m). */
 export const TWITCH_SITES = ['twitch.tv'] as const;
 
+/** Other Amazon IVS live sites with stitched-in ads; the same playlist filter runs there. */
+export const IVS_SITES = ['kick.com'] as const;
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null;
 

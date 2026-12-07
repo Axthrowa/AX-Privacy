@@ -5,7 +5,7 @@ import { defaultProfile, PROFILE_KEYS } from '../../storage/settings.ts';
 import { isIp } from '../../shared/url.ts';
 import { AD_MUTE_SITES } from '../video/ad-state.ts';
 import { VAST_REQUEST_REGEX } from '../video/generic.ts';
-import { TWITCH_SITES, YOUTUBE_SITES } from '../video/youtube.ts';
+import { IVS_SITES, TWITCH_SITES, YOUTUBE_SITES } from '../video/youtube.ts';
 import { CDN_COOKIE_HOSTS } from './cdn-cookies.ts';
 import { MATRIX_FIRST_ID, MAX_MATRIX_RULES, matrixRules, parseMatrix } from './matrix.ts';
 import { PROTECTED_HOSTS, PROTECTED_PATTERNS } from './protected-hosts.ts';
@@ -682,12 +682,13 @@ export function contentScripts(
     const generic = script('video-generic', 'MAIN', undefined, 'video');
     generic.excludeMatches = [
       ...(generic.excludeMatches ?? []),
-      ...[...YOUTUBE_SITES, ...TWITCH_SITES].flatMap(sitePatterns),
+      ...[...YOUTUBE_SITES, ...TWITCH_SITES, ...IVS_SITES].flatMap(sitePatterns),
     ];
     scripts.push(generic);
   }
   if (s.video.twitchAds) {
-    scripts.push(script('tw-ads', 'MAIN', TWITCH_SITES.flatMap(sitePatterns), 'video'));
+    const ivs = [...TWITCH_SITES, ...IVS_SITES].flatMap(sitePatterns);
+    scripts.push(script('tw-ads', 'MAIN', ivs, 'video'));
   }
   if (s.video.sponsorSkip) scripts.push(script('yt-skip', 'ISOLATED', youtube, 'video'));
   if (s.video.adMute || s.video.adSpeedUp) {

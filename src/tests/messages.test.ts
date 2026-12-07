@@ -73,7 +73,20 @@ describe('parseMessage', () => {
       type: 'brain/hidden',
       reasons: ['iab-dimension'],
       features,
+      sources: [],
     });
+    const sources = ['https://ads.example/'];
+    expect(parseMessage({ type: 'brain/hidden', reasons: [], features, sources })).toEqual({
+      type: 'brain/hidden',
+      reasons: [],
+      features,
+      sources,
+    });
+    for (const bad of [['javascript:x'], 'x', new Array(9).fill('https://a.b/'), [1]]) {
+      expect(
+        parseMessage({ type: 'brain/hidden', reasons: [], features, sources: bad }),
+      ).toBeNull();
+    }
     for (const reasons of [['<img>'], 'x', new Array(13).fill('a'), [1]]) {
       expect(parseMessage({ type: 'brain/hidden', reasons, features })).toBeNull();
     }

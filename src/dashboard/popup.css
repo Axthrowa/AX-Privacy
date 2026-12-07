@@ -899,6 +899,20 @@ body::-webkit-scrollbar-thumb {
   border-color: rgba(16, 185, 129, 0.4);
 }
 
+.popup-container .risk.official-gov {
+  background: rgba(16, 185, 129, 0.18);
+  border: 2px solid #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+.popup-container .risk.official-gov strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: #34d399;
+}
+
 .popup-container .risk ul {
   margin: 6px 0 6px 16px;
 }

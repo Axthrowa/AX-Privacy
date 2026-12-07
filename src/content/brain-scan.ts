@@ -1,4 +1,10 @@
-import { extractFeatures, FEATURE_COUNT, type BrainModel } from '../engines/brain/brain.ts';
+import {
+  AD_SOURCE_SELECTOR,
+  adSources,
+  extractFeatures,
+  FEATURE_COUNT,
+  type BrainModel,
+} from '../engines/brain/brain.ts';
 import { extractRichFeatures, richProbability } from '../engines/brain/rich.ts';
 import {
   CANDIDATE_SELECTOR,
@@ -279,11 +285,25 @@ function evaluate(el: Element): void {
       void send('brain/hidden', {
         reasons: res.reasons,
         features: extractFeatures(el, ctx),
+        sources: sourcesOf(el),
       }).catch(() => undefined);
     }
   } catch {
     // A node detached mid-scan; nothing to hide.
   }
+}
+
+/** Who served the hidden ad: its frames', images' and videos' other-site addresses. */
+function sourcesOf(el: Element): string[] {
+  const nodes = [
+    ...(el.matches(AD_SOURCE_SELECTOR) ? [el] : []),
+    ...el.querySelectorAll(AD_SOURCE_SELECTOR),
+  ];
+  // The resolved src property, not the attribute: relative paths become full addresses.
+  return adSources(
+    nodes.slice(0, 40).map((n) => (n as HTMLImageElement).src),
+    root,
+  );
 }
 
 /** Unsure by the page model: hidden only if Gemini Nano on the device says it is an ad. */

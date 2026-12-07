@@ -130,8 +130,14 @@ export interface Api {
   'brain/ask': { req: NanoQuestion; res: boolean | null };
   /** Layer 3 on or off (UI only). */
   'brain/setNano': { req: { on: boolean }; res: null };
-  /** The ad scanner hid an element: why (scorer reasons) and its AX-Brain vector. */
-  'brain/hidden': { req: { reasons: string[]; features: number[] }; res: null };
+  /**
+   * The ad scanner hid an element: why (scorer reasons), its AX-Brain vector and the addresses of
+   * the frames, images and videos in it (ad servers AX-Brain learns to block).
+   */
+  'brain/hidden': {
+    req: { reasons: string[]; features: number[]; sources?: string[] };
+    res: null;
+  };
   /** From the page: a script read a text canvas back or stored an ID (AX-Brain layer 2). */
   'brain/signal': { req: { signal: 'storage' | 'fingerprint'; source: string }; res: null };
   /** From the popup: something broke; AX-Brain unlearns this page and rests on the site. */
@@ -460,13 +466,23 @@ export function parseMessage(raw: unknown): Message | null {
         /^https?:\/\//.test(m.source)
         ? { type: m.type, signal: m.signal, source: m.source }
         : null;
-    case 'brain/hidden':
+    case 'brain/hidden': {
+      const sources = m.sources ?? [];
       return isFeatureVector(m.features) &&
         Array.isArray(m.reasons) &&
         m.reasons.length <= 12 &&
-        m.reasons.every((r) => typeof r === 'string' && /^[a-z-]{1,40}$/.test(r))
-        ? { type: m.type, reasons: m.reasons as string[], features: m.features }
+        m.reasons.every((r) => typeof r === 'string' && /^[a-z-]{1,40}$/.test(r)) &&
+        Array.isArray(sources) &&
+        sources.length <= 8 &&
+        sources.every((u) => typeof u === 'string' && u.length <= 2048 && /^https?:\/\//.test(u))
+        ? {
+            type: m.type,
+            reasons: m.reasons as string[],
+            features: m.features,
+            sources: sources as string[],
+          }
         : null;
+    }
     case 'security/login':
       return m.brand === null || (typeof m.brand === 'string' && Object.hasOwn(BRANDS, m.brand))
         ? { type: m.type, brand: m.brand }

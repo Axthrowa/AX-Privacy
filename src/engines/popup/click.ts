@@ -171,3 +171,17 @@ export function isTabUnder(
   const want = doc(clickedHref);
   return want !== undefined && want === doc(destUrl) && want !== doc(pageUrl);
 }
+
+/**
+ * The second half of a tab-under: a link just opened in a new tab, and the page now sends the tab
+ * left behind to another site by script, meta refresh or form. Only the clicked link may go there.
+ */
+export function isTabUnderRedirect(
+  pageUrl: string,
+  destUrl: string,
+  clickedHref: string | null,
+): boolean {
+  if (!isForeignPopup(pageUrl, destUrl)) return false;
+  const doc = (u: string) => resolved(pageUrl, u)?.split('#')[0];
+  return clickedHref === null || doc(clickedHref) !== doc(destUrl);
+}

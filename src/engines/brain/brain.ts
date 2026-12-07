@@ -135,6 +135,30 @@ export function otherSite(host: string, root: string): boolean {
   return root !== '' && h !== '' && h !== root && !h.endsWith(`.${root}`);
 }
 
+/** Elements inside a hidden ad whose address names the server that delivered it. */
+export const AD_SOURCE_SELECTOR = 'iframe[src], img[src], video[src], source[src], embed[src]';
+
+/**
+ * The other sites' addresses among `srcs` (resolved `src` values of a hidden ad's frames, images
+ * and videos): web addresses only, one per host, at most `max`.
+ */
+export function adSources(srcs: readonly string[], root: string, max = 8): string[] {
+  const out = new Map<string, string>();
+  for (const src of srcs) {
+    let u: URL;
+    try {
+      u = new URL(src);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') continue;
+    if (!otherSite(u.hostname, root) || out.has(u.hostname)) continue;
+    out.set(u.hostname, `${u.origin}/`);
+    if (out.size >= max) break;
+  }
+  return [...out.values()];
+}
+
 export function createDefaultModel(): BrainModel {
   return {
     version: 2,

@@ -9,6 +9,7 @@ import {
 } from '../engines/core/control.ts';
 import { parseMessage, senderKind, type Reply } from '../shared/messages.ts';
 import type { ConsentReport, Settings, YoutubeWarnings } from '../shared/types.ts';
+import { L } from '../shared/i18n.ts';
 import { siteKey } from '../shared/url.ts';
 import { exportSettings, importSettings, loadSettings, saveSettings } from '../storage/settings.ts';
 import { parseStatsDump, StatsRecorder } from './stats.ts';
@@ -18,6 +19,7 @@ import {
   analyzeUrl,
   assessRisk,
   loginBlockers,
+  officialGov,
   passwordTarget,
 } from '../engines/security/heuristics.ts';
 import { loginBrandMismatch } from '../engines/security/page-checks.ts';
@@ -53,11 +55,13 @@ import {
 import { setTabReports, sessionStore, TabReports } from './tab-report.ts';
 import { nanoAvailability, nanoJudge, nanoOn, setNano } from './nano.ts';
 import {
+  forgetAdSite,
   forgetAllTrackers,
   forgetTracker,
   installTrackerLearning,
   trackerLearningStopped,
   learnedTrackers,
+  noteAdSources,
   notePageSignal,
   trackerView,
   type LearnGate,
@@ -66,6 +70,17 @@ import {
 const stats = new StatsRecorder();
 const WARNINGS_KEY = 'youtubeWarnings';
 const BADGE_COLOR = '#5f6368';
+const GOV_COLOR = '#188038';
+
+/** The government zone of an https address, or null: over http the page may not be the real one. */
+function govZone(url: string | undefined): string | null {
+  try {
+    const u = new URL(url ?? '');
+    return u.protocol === 'https:' ? officialGov(u.hostname) : null;
+  } catch {
+    return null;
+  }
+}
 const youtubeWarnings = async (): Promise<YoutubeWarnings> =>
   ((await chrome.storage.local.get(WARNINGS_KEY))[WARNINGS_KEY] as YoutubeWarnings | undefined) ?? {
     count: 0,
@@ -215,13 +230,28 @@ async function setBadge(s: Settings, tab: chrome.tabs.Tab): Promise<void> {
     site !== null &&
     moduleOn(s, site, 'security') &&
     analyzeUrl(tab.url ?? '').some((f) => f.severity !== 'low');
+  // A government address gets a green check and says so on hover, also without the popup.
+  const gov = !off && !warn && site !== null && govZone(tab.url);
+  const text = off ? 'OFF' : warn ? '!' : gov ? '✓' : null;
   // The tab may close between query and update.
   // null gives the tab back to the browser's own blocked-request count.
+  await chrome.action.setBadgeText({ tabId: tab.id, text: text as string }).catch(() => undefined);
   await chrome.action
-    .setBadgeText({ tabId: tab.id, text: off ? 'OFF' : warn ? '!' : (null as unknown as string) })
+    .setBadgeBackgroundColor({
+      tabId: tab.id,
+      color: warn ? '#d93025' : gov ? GOV_COLOR : BADGE_COLOR,
+    })
     .catch(() => undefined);
   await chrome.action
-    .setBadgeBackgroundColor({ tabId: tab.id, color: warn ? '#d93025' : BADGE_COLOR })
+    .setTitle({
+      tabId: tab.id,
+      title: gov
+        ? L(
+            `AX Privacy — Resmi devlet sitesi (${gov})`,
+            `AX Privacy — Official government site (${gov})`,
+          )
+        : (chrome.runtime.getManifest().action?.default_title ?? 'AX Privacy'),
+    })
     .catch(() => undefined);
 }
 
@@ -295,6 +325,7 @@ const route = createRouter({
   brainAsk: nanoJudge,
   brainSetNano: setNano,
   brainSignal: notePageSignal,
+  brainAdSources: noteAdSources,
   brainForgetTracker: async (domain) => {
     await forgetTracker(domain);
     await inQueue(async () => apply(await loadSettings()));
@@ -306,6 +337,7 @@ const route = createRouter({
     const site = siteKey(url);
     if (!site) return;
     await pauseBrain(site);
+    await forgetAdSite(site);
     const features = await reports.takeBrainFeatures(tabId);
     if (!incognito && features.length) await trainBrainAll(features, 0);
   },
@@ -314,6 +346,7 @@ const route = createRouter({
     const site = siteKey(tab.url);
     if (!site) return;
     await pauseBrain(site);
+    await forgetAdSite(site);
     // What the scanner hid here was wrong: the model learns that, then the page comes back whole.
     const features = await reports.takeBrainFeatures(tabId);
     if (!tab.incognito && features.length) await trainBrainAll(features, 0);

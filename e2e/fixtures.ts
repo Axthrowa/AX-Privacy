@@ -41,6 +41,8 @@ export const TEST_HOSTS = [
   '*.nexus-test.example',
   '*.nexus-other.example',
   '*.nexus-third.example',
+  // An ad server AX-Brain learns to block (e2e/brain.spec.ts).
+  '*.nexus-adsrv.example',
   'www.googletagmanager.com',
   'www.youtube.com',
   'www.youtube-nocookie.com',

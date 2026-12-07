@@ -18,7 +18,20 @@ function wake() {
   if (awake) return;
   awake = true;
   hookPlaylists();
+  document.addEventListener('playing', noteContent, true);
   setInterval(windAdVideos, POLL_MS);
+}
+
+/**
+ * Sources that played outside an ad break. Players keep the content <video> inside the ad-flagged
+ * container during a mid-roll; winding it would jump the film to its end.
+ */
+const contentSources = new Set<string>();
+function noteContent(e: Event) {
+  const v = e.target;
+  if (v instanceof HTMLVideoElement && v.currentSrc && !v.matches(AD_VIDEO_SELECTOR)) {
+    contentSources.add(v.currentSrc);
+  }
 }
 
 const safeStrip = (text: string) => {
@@ -61,6 +74,7 @@ function hookPlaylists() {
 /** A separate ad <video> (pre-roll): muted and moved to its end, so the player goes on. */
 function windAdVideos() {
   for (const v of document.querySelectorAll<HTMLVideoElement>(AD_VIDEO_SELECTOR)) {
+    if (contentSources.has(v.currentSrc)) continue;
     if (Number.isFinite(v.duration) && v.duration > 0 && v.currentTime < v.duration - 0.25) {
       v.muted = true;
       v.currentTime = v.duration;

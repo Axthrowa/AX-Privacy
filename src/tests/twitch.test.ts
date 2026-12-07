@@ -98,6 +98,20 @@ describe('Twitch worker hook', () => {
     expect(await (await f('https://ads.example/seg1.ts')).text()).toBe('blank');
   });
 
+  it('blanks ad segments in a Kick (Amazon IVS) playlist and says when the ad ends', async () => {
+    const kick = 'https://x.euc11.playlist.live-video.net/v1/playlist/abc.m3u8';
+    const { fetch: f } = hooked({ 'playlist.live-video.net': AD_MEDIA });
+    const media = await (await f(kick)).text();
+    expect(media).toContain('live1.ts');
+    expect(await (await f('https://ads.example/seg1.ts')).text()).toBe('blank');
+    expect(tools.hasAdSegments(CLEAN_MEDIA)).toBe(false);
+    expect(
+      tools.hasAdSegments(
+        CLEAN_MEDIA.split(String.fromCharCode(10)).join(String.fromCharCode(13, 10)),
+      ),
+    ).toBe(false);
+  });
+
   it('leaves playlists without ads and unrelated requests untouched', async () => {
     const { fetch: f } = hooked({
       '/channel/hls/': MASTER,

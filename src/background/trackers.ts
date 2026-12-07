@@ -4,6 +4,7 @@ import {
   observe,
   prune,
   stateOf,
+  unlearnAds,
   type TrackerRecord,
   type TrackerSignal,
   type TrackerView,
@@ -52,7 +53,7 @@ export async function trackerView(limit = 200): Promise<TrackerView[]> {
     .map((r) => ({
       domain: r.domain,
       state: stateOf(r),
-      sites: r.sites.length,
+      sites: new Set([...r.sites, ...(r.adSites ?? [])]).size,
       signals: r.signals,
       lastSeen: r.lastSeen,
     }))
@@ -129,6 +130,37 @@ export async function notePageSignal(
   const domain = siteKey(source);
   if (incognito || !site || !domain || site === domain) return;
   await record(domain, site, [signal], true);
+}
+
+/** Most frame, image and video addresses read from one hidden ad. */
+export const MAX_AD_SOURCES = 8;
+
+/**
+ * AX-Brain hid an ad on the page: the third parties that served its frames, images and videos.
+ * Unlike page notes, these count for an unknown domain too, but only ads hidden on several sites
+ * block one (AD_BLOCK_SITES), and the page cannot name another site than its own.
+ */
+export async function noteAdSources(
+  pageUrl: string,
+  sources: readonly string[],
+  incognito: boolean,
+): Promise<void> {
+  const site = siteKey(pageUrl);
+  if (incognito || !site) return;
+  const domains = new Set(sources.slice(0, MAX_AD_SOURCES).map(siteKey));
+  for (const domain of domains) {
+    if (domain && domain !== site) await record(domain, site, ['ad'], false);
+  }
+}
+
+/** AX-Brain broke `site` or was told it was wrong there: its ads there are unlearned. */
+export async function forgetAdSite(site: string): Promise<void> {
+  const m = await load();
+  const { touched, changed } = unlearnAds(m, site);
+  if (!touched.length) return;
+  for (const d of touched) dirty.add(d);
+  flushTimer ??= setTimeout(() => void flush(), FLUSH_MS);
+  if (changed) hooks?.changed();
 }
 
 /**

@@ -4,17 +4,22 @@
 import { CDN_COOKIE_HOSTS } from '../core/cdn-cookies.ts';
 import { PROTECTED_HOSTS } from '../core/protected-hosts.ts';
 import { looksLikeId } from './id-value.ts';
+import { IMMUNE_ROOTS } from './brain.ts';
 import { isSafePlatform } from './scorer.ts';
 
 export { looksLikeId };
 
-/** How a third party showed it can tell a visitor apart. */
-export type TrackerSignal = 'cookie' | 'id-param' | 'storage' | 'fingerprint';
+/**
+ * How a third party showed it can tell a visitor apart, or ('ad') that it served a frame, image or
+ * video AX-Brain hid as an ad: ad servers the lists miss are learned the same way as trackers.
+ */
+export type TrackerSignal = 'cookie' | 'id-param' | 'storage' | 'fingerprint' | 'ad';
 export const TRACKER_SIGNALS: readonly TrackerSignal[] = [
   'cookie',
   'id-param',
   'storage',
   'fingerprint',
+  'ad',
 ];
 
 export interface TrackerRecord {
@@ -23,6 +28,8 @@ export interface TrackerRecord {
   /** First-party sites it tracked on, oldest first. */
   sites: string[];
   signals: TrackerSignal[];
+  /** Sites where it served something AX-Brain hid as an ad; absent in records from before 5.7. */
+  adSites?: string[];
   firstSeen: number;
   lastSeen: number;
 }
@@ -45,6 +52,8 @@ export const TRACKER_TTL_MS = 60 * 24 * 60 * 60 * 1000;
 export const COOKIE_SITES = 3;
 /** It keeps going: this many sites with two kinds of signal blocks it. */
 export const BLOCK_SITES = 6;
+/** Ads from it hidden on this many different sites block it: one site alone cannot teach this. */
+export const AD_BLOCK_SITES = 3;
 /** Sites kept per record; enough to decide, small enough for 2,000 records. */
 const MAX_SITES = 12;
 
@@ -53,9 +62,37 @@ const under = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
 /** Never learned: sign-in, payment, bank and big platform domains, whose loss breaks pages. */
 export function neverLearn(domain: string): boolean {
   return (
-    PROTECTED_HOSTS.some((h) => under(h, domain) || under(domain, h)) || isSafePlatform(domain)
+    PROTECTED_HOSTS.some((h) => under(h, domain) || under(domain, h)) ||
+    isSafePlatform(domain) ||
+    IMMUNE_ROOTS.has(domain)
   );
 }
+
+/**
+ * Hosts that serve many sites' own images, frames and players. An ad AX-Brain hid may come from
+ * one, but blocking it would break every site that keeps its own files there.
+ */
+const SHARED_HOSTS = [
+  'akamaihd.net',
+  'akamaized.net',
+  'b-cdn.net',
+  'bunnycdn.com',
+  'cloudinary.com',
+  'imgix.net',
+  'imgur.com',
+  'wp.com',
+  'wordpress.com',
+  'gravatar.com',
+  'vimeo.com',
+  'vimeocdn.com',
+  'jwplayer.com',
+  'jwpcdn.com',
+  'jwpltx.com',
+  'dailymotion.com',
+  'dmcdn.net',
+  'brightcove.net',
+];
+export const sharedHost = (domain: string) => SHARED_HOSTS.some((h) => under(domain, h));
 
 /** Pages need these files; at most their cookies go (Privacy Badger's "cookieblock" list). */
 export function cookieOnly(domain: string): boolean {
@@ -63,9 +100,9 @@ export function cookieOnly(domain: string): boolean {
 }
 
 export function stateOf(r: TrackerRecord): TrackerState {
-  if (r.sites.length >= BLOCK_SITES && r.signals.length >= 2 && !cookieOnly(r.domain)) {
-    return 'block';
-  }
+  if (cookieOnly(r.domain)) return r.sites.length >= COOKIE_SITES ? 'cookie' : 'watch';
+  if (r.sites.length >= BLOCK_SITES && r.signals.length >= 2) return 'block';
+  if ((r.adSites?.length ?? 0) >= AD_BLOCK_SITES) return 'block';
   return r.sites.length >= COOKIE_SITES ? 'cookie' : 'watch';
 }
 
@@ -81,12 +118,15 @@ export function observe(
   now: number,
 ): boolean {
   if (!domain || !site || domain === site || neverLearn(domain)) return false;
+  if (signal === 'ad' && (sharedHost(domain) || cookieOnly(domain))) return false;
   const r = records.get(domain);
   if (!r) {
+    // An ad is not tracking: it counts only toward blocking an ad server, never toward cookies.
     records.set(domain, {
       domain,
-      sites: [site],
+      sites: signal === 'ad' ? [] : [site],
       signals: [signal],
+      ...(signal === 'ad' ? { adSites: [site] } : {}),
       firstSeen: now,
       lastSeen: now,
     });
@@ -94,12 +134,40 @@ export function observe(
   }
   const before = stateOf(r);
   r.lastSeen = now;
-  if (!r.sites.includes(site)) {
+  if (signal !== 'ad' && !r.sites.includes(site)) {
     r.sites.push(site);
     if (r.sites.length > MAX_SITES) r.sites.shift();
   }
   if (!r.signals.includes(signal)) r.signals.push(signal);
+  if (signal === 'ad') {
+    const ads = (r.adSites ??= []);
+    if (!ads.includes(site)) {
+      ads.push(site);
+      if (ads.length > MAX_SITES) ads.shift();
+    }
+  }
   return stateOf(r) !== before;
+}
+
+/**
+ * The page broke on `site`, or the user said AX-Brain was wrong there: what it hid there no longer
+ * counts as an ad. `touched`: records to save; `changed`: a state moved, so rules need rebuilding.
+ */
+export function unlearnAds(
+  records: Map<string, TrackerRecord>,
+  site: string,
+): { touched: string[]; changed: boolean } {
+  const touched: string[] = [];
+  let changed = false;
+  for (const r of records.values()) {
+    if (!r.adSites?.includes(site)) continue;
+    const before = stateOf(r);
+    r.adSites = r.adSites.filter((s) => s !== site);
+    if (r.adSites.length === 0) r.signals = r.signals.filter((s) => s !== 'ad');
+    touched.push(r.domain);
+    changed ||= stateOf(r) !== before;
+  }
+  return { touched, changed };
 }
 
 /** Drops records unseen for 60 days, then the least recently seen past 2,000. */

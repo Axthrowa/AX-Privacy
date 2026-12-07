@@ -191,11 +191,17 @@ export function Brain({
         </ul>
       )}
 
-      <h3>{L('Öğrenilen izleyiciler', 'Learned trackers')}</h3>
+      <h3>{L('Öğrenilen izleyiciler ve reklam sunucuları', 'Learned trackers and ad servers')}</h3>
       <p className="note">
         {L(
           'Çerez yazan ya da adreste ziyaretçi kimliği taşıyan bir üçüncü taraf en az 3 farklı sitede görülürse çerezleri silinir; iki tür izlemeyle 6 sitede tekrar ederse engellenir. 60 gün görülmeyen kayıt unutulur. Gizli pencereler öğretmez.',
           'A third party that sets cookies or carries a visitor ID in its address on at least 3 different sites loses its cookies; seen on 6 sites with two kinds of tracking, it is blocked. A record unseen for 60 days is forgotten. Private windows teach nothing.',
+        )}
+      </p>
+      <p className="note">
+        {L(
+          'Listelerin kaçırdığı bir reklamı AX-Brain gizlediğinde, reklamın çerçevesini, resmini ya da videosunu veren sunucuyu not eder. Aynı sunucunun reklamı 3 farklı sitede gizlenirse o sunucu her yerde engellenir. Ortak CDN’ler, oynatıcılar, giriş ve ödeme siteleri hiç öğrenilmez; bir sitede sayfa bozulursa ya da “AX-Brain burada yanıldı” derseniz o sitedeki reklam bilgisi unutulur ve engel kalkar. Listelerdeki istisnalar her zaman önce gelir.',
+          'When AX-Brain hides an ad the lists missed, it notes the server that delivered the ad’s frame, image or video. If that server’s ads are hidden on 3 different sites, it is blocked everywhere. Shared CDNs, players, sign-in and payment sites are never learned; if a page breaks or you say AX-Brain was wrong on a site, what it learned there is forgotten and the block is lifted. List exceptions always come first.',
         )}
       </p>
       <PermissionNote

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { callersOf, isScriptLink, isTabUnder, shouldBlockOpen } from '../engines/popup/click.ts';
+import {
+  callersOf,
+  isScriptLink,
+  isTabUnder,
+  isTabUnderRedirect,
+  shouldBlockOpen,
+} from '../engines/popup/click.ts';
 
 const page = 'https://netprime.me/watch';
 
@@ -127,5 +133,17 @@ describe('isTabUnder', () => {
     expect(isTabUnder(page, 'https://netprime.me/other', link, false)).toBe(false);
     expect(isTabUnder(page, link, null, false)).toBe(false);
     expect(isTabUnder(page, page, page, false)).toBe(false);
+  });
+});
+
+describe('isTabUnderRedirect', () => {
+  const out = 'https://news.example/story';
+  it('flags the tab left behind being sent to another site', () => {
+    expect(isTabUnderRedirect(page, 'https://ads.example/landing', out)).toBe(true);
+    expect(isTabUnderRedirect(page, 'https://ads.example/landing', null)).toBe(true);
+  });
+  it('lets the clicked link and the same site through', () => {
+    expect(isTabUnderRedirect(page, `${out}#top`, out)).toBe(false);
+    expect(isTabUnderRedirect(page, 'https://netprime.me/next', out)).toBe(false);
   });
 });

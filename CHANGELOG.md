@@ -2,6 +2,26 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.7.1
+
+- **Arkada kalan sekmede reklam açılmaz:** bir bağlantı yeni sekmede açıldıktan sonra sayfa, geride kalan sekmeyi script, meta refresh ya da form ile başka bir siteye (reklama) gönderemez. Chromium tıklama sırasındaki script yönlendirmesini bağlantı tıklaması saydığı için arka plandaki yönlendirme koruması bunu görmüyordu; artık sayfa içinde Navigation API ile durduruluyor. Koruma tıklamadan sonraki 5 saniye boyunca, sekme arka planda kaldıysa bir dakika boyunca açık kalır. Kullanıcının kendi tıklamaları ve tıklanan bağlantının kendisi her zaman geçer. Navigation API'si olmayan eski Firefox sürümlerinde yalnız arka plan koruması çalışır.
+- **Ara reklamdan sonra video sona atlamaz:** JW Player ve Video.js reklam arasında filmin `<video>` öğesini reklam işaretli kutunun içinde bırakıyordu. Reklam videosunu sonuna saran adım bu yüzden filmin kendisini sona atlatıyor, oynatıcı bozuk görünüyordu. Reklam arasının dışında oynamış bir kaynak artık hiç sarılmıyor.
+
+## 5.7.0
+
+- **AX-Brain reklam sunucularını kendi öğrenir:** listelerin kaçırdığı bir reklamı gizlediğinde, reklamın çerçevesini, resmini ya da videosunu veren sunucuyu not eder. Aynı sunucunun reklamı 3 farklı sitede gizlenince o sunucu her yerde ağ düzeyinde engellenir; reklam artık hiç yüklenmez. Ortak CDN'ler (WordPress, imgur, Akamai…), video oynatıcılar (JW Player, Vimeo, Dailymotion), büyük platformlar, giriş ve ödeme siteleri hiç öğrenilmez. Engel yalnız üçüncü taraf alt kaynaklara uygulanır, sayfa açılışlarına dokunmaz ve listelerdeki istisnalar önce gelir.
+- **Bozarsa kendini düzeltir:** bir sitede sayfa bozulursa (gözetleyici geri alırsa) ya da kullanıcı "AX-Brain burada yanıldı" derse, o sitedeki reklam bilgisi unutulur ve gerekiyorsa engel kalkar. Reklam görmek izleme sayılmaz; çerez silme kararını etkilemez.
+- Panelde "Öğrenilen izleyiciler ve reklam sunucuları" listesi ikisini birlikte gösterir; her kaydı tek tek unutabilirsiniz.
+
+## 5.6.0
+
+- **Kick yayın içi reklamları:** Kick, reklamları (yayıncıdan bağımsız) Amazon IVS akışının içine sunucu tarafında ekliyor; liste kuralları bunları yakalayamıyordu. Twitch'teki oynatma listesi filtresi artık Kick'te de çalışıyor: "live" olarak işaretlenmemiş her reklam parçası boş bir klibe çevrilir, reklam bitince oynatıcı canlı yayına geri atlar. Kick'te reklamsız yedek liste olmadığı için reklam süresince ekran kararır ve ses kesilir. Ayar: Video → "Twitch ve Kick video reklamlarını kaldır".
+- Kick oynatıcısı worker'ını blob yerine kendi dosyasından açtığı için filtre bir blob içinden yüklenir; worker'ın göreli istekleri (wasm dosyası) gerçek adrese çözülür, yoksa oynatıcı hiç başlamıyordu.
+
+## 5.5.0
+
+- **Resmi devlet siteleri öne çıkar:** `gov.tr` gibi devlet alanlarındaki https sayfalarda popup en üstte vurgulu, yeşil bir "Resmi devlet sitesi" kartıyla açılır. Popup'ı açmadan da eklenti simgesinde yeşil bir ✓ rozeti görünür; simgenin üzerine gelince "Resmi devlet sitesi (gov.tr)" yazar. O sekmede rozet engellenen istek sayısının yerine geçer. Adres http ise ya da sahte görünüyorsa rozet çıkmaz.
+
 ## 5.4.0
 
 - **Arayüz bileşenleri Radix Primitives ile:** popup ve paneldeki tüm açma/kapama anahtarları (`@radix-ui/react-switch`) ile popup'taki site ve "Tüm siteler" seviye seçicileri (`@radix-ui/react-toggle-group`) Radix bileşenlerine geçti. Seviye seçicilerde ok tuşlarıyla gezinme ve tutarlı odak artık hazır geliyor. Görünüm ve metinler aynı kaldı; kütüphane stil, font ya da dış istek getirmez.

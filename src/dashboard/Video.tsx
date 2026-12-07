@@ -93,14 +93,14 @@ export function Video({
       </p>
 
       <Toggle
-        label={L('Twitch video reklamlarını kaldır', 'Remove Twitch video ads')}
+        label={L('Twitch ve Kick video reklamlarını kaldır', 'Remove Twitch and Kick video ads')}
         checked={video.twitchAds}
         onChange={(on) => set({ twitchAds: on })}
       />
       <p className="note">
         {L(
-          'Reklam sırasında oynatıcı, Twitch’ten reklamsız bir oynatma listesi ister; yoksa reklam parçaları boş bir klibe çevrilir ve reklam bitene kadar görüntü kısa süre donabilir. Bu istekler anonimdir: Twitch hesabınız, çerezleriniz veya oturum anahtarınız kullanılmaz. Twitch yöntemini değiştirirse reklamlar geri gelebilir; yayın yine oynar.',
-          'During an ad the player asks Twitch for an ad-free playlist; failing that, ad segments become an empty clip and the picture may freeze briefly until the ad ends. These requests are anonymous: your Twitch account, cookies and session token are not used. If Twitch changes its method, ads may come back; the stream still plays.',
+          'Reklam sırasında oynatıcı, Twitch’ten reklamsız bir oynatma listesi ister; yoksa reklam parçaları boş bir klibe çevrilir ve reklam bitene kadar görüntü kısa süre donabilir. Bu istekler anonimdir: Twitch hesabınız, çerezleriniz veya oturum anahtarınız kullanılmaz. Twitch yöntemini değiştirirse reklamlar geri gelebilir; yayın yine oynar. Kick’te reklamsız liste yoktur: reklam parçaları boş klibe çevrilir, reklam süresince ekran kararır ve ses kesilir.',
+          'During an ad the player asks Twitch for an ad-free playlist; failing that, ad segments become an empty clip and the picture may freeze briefly until the ad ends. These requests are anonymous: your Twitch account, cookies and session token are not used. If Twitch changes its method, ads may come back; the stream still plays. Kick has no ad-free playlist: ad segments become an empty clip, so the screen goes dark and silent for the ad.',
         )}
       </p>
 

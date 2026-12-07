@@ -61,8 +61,11 @@ function Security({ risk }: { risk: TabReport['risk'] }) {
   if (risk.official && risk.level === 'none') {
     const { kind, name } = risk.official;
     return (
-      <div className="risk official" role="status">
-        <strong>{OFFICIAL_TITLE[kind]}</strong>
+      <div className={`risk official${kind === 'gov' ? ' official-gov' : ''}`} role="status">
+        <strong>
+          {kind === 'gov' && <Icon name="shield" size={16} />}
+          {OFFICIAL_TITLE[kind]}
+        </strong>
         <p>
           {kind === 'bank'
             ? L(
@@ -677,7 +680,7 @@ function Popup() {
         },
         {
           id: 'twitch',
-          title: L('Twitch Yayın Kalkanı (SSAI)', 'Twitch Stream Shield (SSAI)'),
+          title: L('Twitch & Kick Yayın Kalkanı (SSAI)', 'Twitch & Kick Stream Shield (SSAI)'),
           desc: L(
             'Canlı yayın içi video reklamlarını atlatır',
             'Skips ads stitched into live streams',
@@ -708,6 +711,10 @@ function Popup() {
       ]
     : [];
 
+  // A government site is said first, before anything else in the popup.
+  const govTop =
+    !!report?.url && report.risk.level === 'none' && report.risk.official?.kind === 'gov';
+
   return (
     <main className="popup-container">
       <header className="header">
@@ -725,6 +732,8 @@ function Popup() {
           <span>{badge.text}</span>
         </div>
       </header>
+
+      {govTop && report && <Security risk={report.risk} />}
 
       <section className="card site-card">
         <div className="card-meta">
@@ -884,7 +893,7 @@ function Popup() {
         </div>
       </section>
 
-      {report?.url && (report.risk.level !== 'none' || report.risk.official) && (
+      {report?.url && (report.risk.level !== 'none' || report.risk.official) && !govTop && (
         <Security risk={report.risk} />
       )}
 

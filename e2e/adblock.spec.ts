@@ -160,6 +160,59 @@ test('a click does not open a third-party ad tab, and the link under the cursor 
   expect(context.pages().filter((p) => !p.isClosed())).toHaveLength(before);
 });
 
+test('after a link opens in a new tab, a script cannot send the tab left behind to an ad', async ({
+  context,
+  worker,
+}) => {
+  const page = await openPage(context, worker);
+  const ad = `${host('ads.nexus-other.example')}/landing`;
+  const site = page.url();
+  // Each way pages do it: a script redirect, a replace on a timer, a meta refresh, a form post.
+  const redirects = [
+    `location.href = ${JSON.stringify(ad)}`,
+    `setTimeout(() => location.replace(${JSON.stringify(ad)}), 400)`,
+    `document.head.insertAdjacentHTML('beforeend', '<meta http-equiv="refresh" content="0;url=${ad}">')`,
+    `const f = document.createElement('form'); f.method = 'post'; f.action = ${JSON.stringify(ad)}; document.body.append(f); setTimeout(() => f.submit(), 300)`,
+  ];
+  for (const redirect of redirects) {
+    // Run as the page's own inline script, inside the click.
+    await page.evaluate((code) => {
+      const run = () => {
+        const s = document.createElement('script');
+        s.textContent = code;
+        document.body.append(s);
+      };
+      document.getElementById('fine')?.addEventListener('click', run, { once: true });
+    }, redirect);
+    const opened = context.waitForEvent('page');
+    await page.click('#fine');
+    const fine = await opened;
+    await fine.waitForLoadState();
+    expect(new URL(fine.url()).hostname).toBe('fine.nexus-test.example');
+    await fine.close();
+    await page.waitForTimeout(1200);
+    expect(page.url(), redirect).toBe(site);
+  }
+
+  // Right after a new tab, the user's own click on a link in the tab left behind still works.
+  const next = await openPage(context, worker);
+  await next.evaluate(
+    (url) => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.id = 'here';
+      a.textContent = 'here';
+      document.body.append(a);
+    },
+    `${host('fine.nexus-third.example')}/page`,
+  );
+  const opened = context.waitForEvent('page');
+  await next.click('#fine');
+  await (await opened).close();
+  await next.click('#here');
+  await next.waitForURL(/fine\.nexus-third\.example/);
+});
+
 test('built-in rulesets are enabled and block a real tracker URL', async ({ context, worker }) => {
   expect(
     (await worker.evaluate(() => chrome.declarativeNetRequest.getEnabledRulesets())).sort(),

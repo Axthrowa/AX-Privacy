@@ -32,7 +32,7 @@ window.jwplayer('p').setup({ file: 'a.m3u8', advertising: { client: 'vast' } });
 window.Hls = function () {};
 </script>
 <div class="jw-flag-ads"><video id="ad" src="/ad.mp4" muted></video></div>
-<video id="content" src="/ad.mp4"></video>`;
+<video id="content" src="/ad.mp4?film"></video>`;
 
 function handle(req: IncomingMessage, res: ServerResponse) {
   const path = (req.url ?? '/').split('?')[0];
@@ -150,4 +150,39 @@ test('the player layer strips player ads by default, and leaves pages alone once
     await after.evaluate(() => (window as unknown as { __jwConfig: string }).__jwConfig),
   ).toContain('advertising');
   expect(await playlist(after)).toEqual([true, true]);
+});
+
+test('a mid-roll does not wind the film that stays in the ad-flagged player', async ({
+  context,
+  worker,
+}) => {
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id),
+      ),
+    )
+    .toContain('video-generic');
+  const page = await context.newPage();
+  await page.goto(`http://${SITE}:${port}/`);
+  // The film plays, then the player flags an ad break with the film's <video> still inside it.
+  await page.evaluate(async () => {
+    const film = document.getElementById('content') as HTMLVideoElement;
+    film.muted = true;
+    await film.play();
+    film.pause();
+    film.currentTime = 0;
+    document.querySelector('.jw-flag-ads')?.append(film);
+  });
+  await page.waitForTimeout(1500);
+  expect(
+    await page.evaluate(() => (document.getElementById('content') as HTMLVideoElement).currentTime),
+  ).toBe(0);
+  // The ad's own <video> is still wound.
+  expect(
+    await page.evaluate(() => {
+      const ad = document.getElementById('ad') as HTMLVideoElement;
+      return ad.currentTime >= ad.duration - 0.01;
+    }),
+  ).toBe(true);
 });

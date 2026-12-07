@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adSources,
   createDefaultModel,
   extractFeatures,
   FEATURE_COUNT,
@@ -208,5 +209,27 @@ describe('AX-Brain immunity', () => {
     expect(rootDomain('a.b.example.co.uk')).toBe('example.co.uk');
     expect(rootDomain('WWW.Example.com.tr')).toBe('example.com.tr');
     expect(rootDomain('')).toBe('');
+  });
+});
+
+describe('AX-Brain ad sources', () => {
+  it('keeps other sites only, one address per host, web addresses only', () => {
+    expect(
+      adSources(
+        [
+          'https://ads.example.net/f?id=1',
+          'https://ads.example.net/img.gif',
+          'https://cdn.site.com/logo.png',
+          'https://site.com/a.png',
+          'data:image/gif;base64,R0lGOD',
+          'not a url',
+          'http://track.other.org/p',
+        ],
+        'site.com',
+      ),
+    ).toEqual(['https://ads.example.net/', 'http://track.other.org/']);
+    expect(
+      adSources(['https://a.net/', 'https://b.net/', 'https://c.net/'], 'x.com', 2),
+    ).toHaveLength(2);
   });
 });

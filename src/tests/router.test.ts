@@ -29,6 +29,7 @@ function setup(initial: Partial<Settings> = {}) {
     brainUnpause: vi.fn<(site: string) => Promise<void>>(async () => undefined),
     brainTrackers: vi.fn(async () => []),
     brainSignal: vi.fn(async () => undefined),
+    brainAdSources: vi.fn(async () => undefined),
     miner: vi.fn(async () => undefined),
     login: vi.fn(async () => ({ block: false, reasons: [] })),
     allowLogin: vi.fn(async () => undefined),

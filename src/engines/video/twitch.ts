@@ -20,6 +20,9 @@ export function playlistTools() {
   return {
     hasAds: (m3u8: string) => m3u8.includes('stitched'),
 
+    /** Any segment not titled "live": how Amazon IVS (Twitch, Kick) marks a stitched-in ad. */
+    hasAdSegments: (m3u8: string) => /^#EXTINF:[^,\n]*,(?!live\r?$)/m.test(m3u8),
+
     /** Remembers ad segment URLs (the fetch hook answers them) and drops ad prefetch hints. */
     stripAds(m3u8: string, adUrls: Set<string>): string {
       const rows = lines(m3u8);
@@ -84,6 +87,9 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
   const nativeFetch = self.fetch.bind(self);
   const adUrls = new Set<string>();
   const streams = new Map<string, { stream: Stream; variant: Variant }>();
+  // Other Amazon IVS sites (Kick): no ad-free backup to ask for, so ad segments become blank.
+  const IVS_PLAYLIST = /^https:\/\/[^/]+\.live-video\.net\/(?:v1\/playlist\/|api\/video\/)/;
+  let ivsAd = false;
   const deviceId = crypto.randomUUID().replaceAll('-', '');
 
   async function backupMaster(stream: Stream, player: string): Promise<string | null> {
@@ -178,6 +184,18 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
       };
       for (const variant of tools.variants(master)) streams.set(variant.url, { stream, variant });
       return res;
+    }
+    if (IVS_PLAYLIST.test(url)) {
+      const res = await nativeFetch(input, init);
+      if (!res.ok) return res;
+      const text = await res.text();
+      const ad = tools.hasAdSegments(text);
+      if (ivsAd && !ad) self.postMessage({ nexusTwitch: 'ad-end' });
+      ivsAd = ad;
+      return new Response(ad ? tools.stripAds(text, adUrls) : text, {
+        status: res.status,
+        headers: res.headers,
+      });
     }
     if (streams.has(url)) {
       const res = await nativeFetch(input, init);

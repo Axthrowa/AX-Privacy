@@ -8,6 +8,7 @@ import {
   prune,
   stateOf,
   TRACKER_TTL_MS,
+  unlearnAds,
   type TrackerRecord,
 } from '../engines/brain/trackers.ts';
 
@@ -71,5 +72,43 @@ describe('AX-Brain layer 2: tracker learning', () => {
     expect(looksLikeId('international-news')).toBe(false);
     expect(hasIdParam('https://t.net/p?uid=a8F3kL9qZ2xV7mN4pR1t&v=2')).toBe(true);
     expect(hasIdParam('https://cdn.net/app.js?v=12')).toBe(false);
+  });
+});
+
+describe('AX-Brain: learning ad servers from hidden ads', () => {
+  it('blocks a server whose ads were hidden on 3 sites, and unlearns a site that broke', () => {
+    const m = new Map<string, TrackerRecord>();
+    expect(observe(m, 'adsrv.net', 'a.com', 'ad', 1)).toBe(false);
+    observe(m, 'adsrv.net', 'a.com', 'ad', 2);
+    observe(m, 'adsrv.net', 'b.com', 'ad', 3);
+    expect(state(m, 'adsrv.net')).toBe('watch');
+    expect(observe(m, 'adsrv.net', 'c.com', 'ad', 4)).toBe(true);
+    expect(state(m, 'adsrv.net')).toBe('block');
+    expect(learnedDomains(m.values()).block).toEqual(['adsrv.net']);
+
+    expect(unlearnAds(m, 'b.com')).toEqual({ touched: ['adsrv.net'], changed: true });
+    expect(state(m, 'adsrv.net')).toBe('watch');
+    expect(unlearnAds(m, 'zzz.com')).toEqual({ touched: [], changed: false });
+  });
+
+  it('never learns shared hosts, platforms or CDNs from ads', () => {
+    const m = new Map<string, TrackerRecord>();
+    for (const site of ['a.com', 'b.com', 'c.com', 'd.com']) {
+      for (const d of ['i0.wp.com', 'imgur.com', 'googleapis.com', 'amazon.com', 'jsdelivr.net']) {
+        observe(m, d, site, 'ad', 1);
+      }
+    }
+    expect(learnedDomains(m.values()).block).toEqual([]);
+  });
+
+  it('keeps a stored record without ad sites working', () => {
+    const r: TrackerRecord = {
+      domain: 'old.net',
+      sites: ['a.com'],
+      signals: ['cookie'],
+      firstSeen: 1,
+      lastSeen: 1,
+    };
+    expect(stateOf(r)).toBe('watch');
   });
 });

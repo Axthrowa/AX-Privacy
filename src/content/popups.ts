@@ -4,6 +4,7 @@ import {
   isForeignPopup,
   isScriptLink,
   isTabUnder,
+  isTabUnderRedirect,
   shouldBlockOpen,
 } from '../engines/popup/click.ts';
 import { decoy } from '../engines/popup/decoy.ts';
@@ -19,6 +20,13 @@ let clickedHref: string | null = null;
 let clickedNewTab = false;
 let overlay = false;
 let onControl = false;
+/** When this tab last opened a new tab after the user's click; tab-unders redirect it then. */
+let openedTabAt = 0;
+
+/** Records that a new tab is opening, when it comes from the user's click. */
+function noteNewTab(): void {
+  if (Date.now() < armedUntil) openedTabAt = Date.now();
+}
 
 /** The one decision every way of opening a tab goes through. */
 function isAdWindow(dest: string): boolean {
@@ -45,7 +53,9 @@ function guardElements(win: Window & typeof globalThis): void {
       this: HTMLFormElement,
       ...args: unknown[]
     ) {
-      if (!(opensNewTab(this.getAttribute('target')) && isAdWindow(this.action))) {
+      const newTab = opensNewTab(this.getAttribute('target'));
+      if (!(newTab && isAdWindow(this.action))) {
+        if (newTab) noteNewTab();
         native.apply(this, args);
       }
     };
@@ -53,7 +63,9 @@ function guardElements(win: Window & typeof globalThis): void {
   const anchor = win.HTMLAnchorElement.prototype;
   const nativeClick = anchor.click;
   anchor.click = function (this: HTMLAnchorElement) {
-    if (!(opensNewTab(this.getAttribute('target')) && isAdWindow(this.href))) {
+    const newTab = opensNewTab(this.getAttribute('target'));
+    if (!(newTab && isAdWindow(this.href))) {
+      if (newTab) noteNewTab();
       nativeClick.call(this);
     }
   };
@@ -118,6 +130,7 @@ function guard(win: Window): void {
       keepTab(dest);
       return decoy();
     }
+    noteNewTab();
     return native(url, target, features);
   };
   hooked.toString = () => native.toString();
@@ -164,8 +177,14 @@ function isControl(target: EventTarget | null): boolean {
 }
 
 function arm(e: MouseEvent): void {
-  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+  const modified = e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+  // The user opens the link in a new tab: the page may try to send this tab away meanwhile.
+  if (modified && e.isTrusted && link instanceof HTMLAnchorElement && e.button !== 2) {
+    openedTabAt = Date.now();
+    clickedHref = link.href;
+  }
+  if (modified) return;
   if (!e.isTrusted) {
     // Pages replay the user's click with their own events; those must not erase what was clicked.
     const armed = Date.now() < armedUntil;
@@ -191,6 +210,7 @@ function arm(e: MouseEvent): void {
   clickedHref = scriptLink ? null : href;
   clickedNewTab = link instanceof HTMLAnchorElement && opensNewTab(link.getAttribute('target'));
   onControl = scriptLink || isControl(e.target);
+  if (clickedNewTab && e.type === 'click') openedTabAt = Date.now();
   overlay =
     link instanceof HTMLAnchorElement &&
     isForeignPopup(location.href, link.href) &&
@@ -203,8 +223,24 @@ function arm(e: MouseEvent): void {
   if (under && under !== link) under.dispatchEvent(new MouseEvent(e.type, e));
 }
 
-for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
+for (const type of ['pointerdown', 'mousedown', 'click', 'auxclick'] as const) {
   addEventListener(type, arm, true);
+}
+
+/**
+ * Tab-under: the clicked link opens in a new tab and the page sends this tab to an ad by script,
+ * meta refresh or form, while the user looks at the new tab. Chromium files a script redirect made
+ * during the click as a link click, so the background redirect guard cannot see it; the Navigation
+ * API can. shortcut: Firefox before the Navigation API keeps only the background guard.
+ */
+if (window === top && window.navigation) {
+  window.navigation.addEventListener('navigate', (e) => {
+    if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest !== null) return;
+    const since = Date.now() - openedTabAt;
+    // Pop-unders also wait until the tab is out of sight; a minute covers that without lingering.
+    if (since > POPUP_ARM_MS && !(document.hidden && since < 60_000)) return;
+    if (isTabUnderRedirect(location.href, e.destination.url, clickedHref)) e.preventDefault();
+  });
 }
 
 // Push-ad traps ask for notification permission on load ("click Allow to continue").

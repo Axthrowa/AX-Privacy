@@ -544,11 +544,14 @@ describe('contentScripts', () => {
     const all = { ...s, privacy: { ...s.privacy, blockThirdPartyCookies: true } };
     expect(controlRules(all).some((r) => r.id === RULE_CDN_COOKIES)).toBe(false);
   });
-  it('runs the Twitch filter on Twitch only, in the page world', () => {
+  it('runs the Twitch filter on Twitch and Kick only, in the page world', () => {
     const tw = contentScripts({ ...on, video: { ...noVideo, twitchAds: true } }).find(
       (c) => c.id === 'tw-ads',
     );
-    expect(tw).toMatchObject({ world: 'MAIN', matches: ['*://twitch.tv/*', '*://*.twitch.tv/*'] });
+    expect(tw).toMatchObject({
+      world: 'MAIN',
+      matches: ['*://twitch.tv/*', '*://*.twitch.tv/*', '*://kick.com/*', '*://*.kick.com/*'],
+    });
   });
   it('excludes only the matching module from content scripts', () => {
     const scripts = contentScripts({
