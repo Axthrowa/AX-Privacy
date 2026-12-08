@@ -185,3 +185,18 @@ export function isTabUnderRedirect(
   const doc = (u: string) => resolved(pageUrl, u)?.split('#')[0];
   return clickedHref === null || doc(clickedHref) !== doc(destUrl);
 }
+
+/**
+ * A link hijack: the user clicked a link to another page of this site, and a script sends the tab to
+ * another site instead. Sign-in and payment hosts stay allowed: some sites start those from a link.
+ */
+export function isLinkHijack(
+  pageUrl: string,
+  destUrl: string,
+  clickedHref: string | null,
+): boolean {
+  if (!clickedHref || isForeignPopup(pageUrl, clickedHref)) return false;
+  if (!isTabUnderRedirect(pageUrl, destUrl, clickedHref)) return false;
+  const dest = baseDomain(resolved(pageUrl, destUrl) ?? '');
+  return !(dest && TRUSTED_DESTINATIONS.has(dest));
+}

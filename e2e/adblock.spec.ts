@@ -43,6 +43,19 @@ function handle(req: IncomingMessage, res: ServerResponse) {
   } else if (req.url === '/wall') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(WALL);
+  } else if (req.url === '/player') {
+    // An embedded player whose ad script, from the ad site itself, opens that site on a click.
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><style>body{margin:0}video,#ui{position:absolute;inset:0;width:100%;height:100%}#ui{cursor:pointer}</style>
+<video></video><div id="ui"></div><script src="http://tube.nexus-third.example:${port}/p.js"></script>`);
+  } else if (req.url === '/p.js') {
+    res.writeHead(200, { 'content-type': 'application/javascript' });
+    res.end(`document.addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = 'http://tube.nexus-third.example:' + location.port + '/landing';
+  a.target = '_blank';
+  a.click();
+});`);
   } else if (req.url === '/' || req.url === '/page' || req.url === '/landing') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(PAGE());
@@ -211,6 +224,50 @@ test('after a link opens in a new tab, a script cannot send the tab left behind 
   await (await opened).close();
   await next.click('#here');
   await next.waitForURL(/fine\.nexus-third\.example/);
+});
+
+test('a click on an embedded player does not open the site of its ad script', async ({
+  context,
+  worker,
+}) => {
+  const page = await openPage(context, worker);
+  await page.evaluate(
+    (src) => {
+      const f = document.createElement('iframe');
+      f.src = src;
+      f.style.cssText = 'width:640px;height:360px;border:0';
+      document.body.prepend(f);
+    },
+    `${host('player.nexus-other.example')}/player`,
+  );
+  const frame = page.frameLocator('iframe').first();
+  await frame.locator('#ui').waitFor();
+  const before = context.pages().length;
+  await frame.locator('#ui').click();
+  await page.waitForTimeout(800);
+  expect(context.pages().filter((p) => !p.isClosed())).toHaveLength(before);
+});
+
+test('a script cannot swap a clicked on-site link for another site in the same tab', async ({
+  context,
+  worker,
+}) => {
+  const page = await openPage(context, worker);
+  const next = `${host('site.nexus-test.example')}/page`;
+  await page.evaluate(
+    ({ url, ad }) => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.id = 'next';
+      a.textContent = 'next';
+      a.addEventListener('click', () => setTimeout(() => location.assign(ad), 50));
+      document.body.append(a);
+    },
+    { url: next, ad: `${host('ads.nexus-other.example')}/landing` },
+  );
+  await page.click('#next');
+  await page.waitForTimeout(1500);
+  expect(page.url()).toBe(next);
 });
 
 test('built-in rulesets are enabled and block a real tracker URL', async ({ context, worker }) => {

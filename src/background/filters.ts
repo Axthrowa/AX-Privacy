@@ -1,6 +1,7 @@
 import { L } from '../shared/i18n.ts';
 import { syncRulesets } from '../engines/adblock/rulesets.ts';
 import { FiltersEngine } from '@ghostery/adblocker';
+import { AD_HIDING } from '../engines/core/ad-hosts.ts';
 import { COSMETIC_ENGINE_CONFIG } from '../engines/adblock/engine-config.ts';
 import { compileList, type CompiledRule } from '../engines/adblock/network.ts';
 import { CONTROL_RULE_IDS } from '../engines/core/control.ts';
@@ -193,8 +194,8 @@ async function buildCosmeticEngine(s: Settings): Promise<FiltersEngine | null> {
       // Engine format changed with an update; the next list refresh rebuilds it.
     }
   }
-  const custom = splitRules(s.customRules).cosmetic;
-  if (custom.length) engines.push(FiltersEngine.parse(custom.join('\n'), COSMETIC_ENGINE_CONFIG));
+  const custom = [...AD_HIDING, ...splitRules(s.customRules).cosmetic];
+  engines.push(FiltersEngine.parse(custom.join('\n'), COSMETIC_ENGINE_CONFIG));
   if (engines.length === 0) return null;
   return engines.length === 1 ? (engines[0] ?? null) : FiltersEngine.merge(engines);
 }

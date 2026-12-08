@@ -2,6 +2,7 @@ import {
   POPUP_ARM_MS,
   callersOf,
   isForeignPopup,
+  isLinkHijack,
   isScriptLink,
   isTabUnder,
   isTabUnderRedirect,
@@ -176,6 +177,9 @@ function isControl(target: EventTarget | null): boolean {
   );
 }
 
+const onPlayer = (x: number, y: number) =>
+  document.elementsFromPoint(x, y).some((el) => el instanceof HTMLVideoElement);
+
 function arm(e: MouseEvent): void {
   const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
   const modified = e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
@@ -209,7 +213,8 @@ function arm(e: MouseEvent): void {
   const scriptLink = href !== null && isScriptLink(location.href, href);
   clickedHref = scriptLink ? null : href;
   clickedNewTab = link instanceof HTMLAnchorElement && opensNewTab(link.getAttribute('target'));
-  onControl = scriptLink || isControl(e.target);
+  // A player's own buttons sit on the video: clicks there never ask for a new window.
+  onControl = scriptLink || (isControl(e.target) && !onPlayer(e.clientX, e.clientY));
   if (clickedNewTab && e.type === 'click') openedTabAt = Date.now();
   overlay =
     link instanceof HTMLAnchorElement &&
@@ -229,17 +234,26 @@ for (const type of ['pointerdown', 'mousedown', 'click', 'auxclick'] as const) {
 
 /**
  * Tab-under: the clicked link opens in a new tab and the page sends this tab to an ad by script,
- * meta refresh or form, while the user looks at the new tab. Chromium files a script redirect made
+ * meta refresh or form, while the user looks at the new tab. A link hijack: the user clicks a link
+ * to another page of the site and a script sends this tab to an ad site instead. Chromium files a script redirect made
  * during the click as a link click, so the background redirect guard cannot see it; the Navigation
  * API can. shortcut: Firefox before the Navigation API keeps only the background guard.
  */
 if (window === top && window.navigation) {
   window.navigation.addEventListener('navigate', (e) => {
     if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest !== null) return;
+    const dest = e.destination.url;
     const since = Date.now() - openedTabAt;
     // Pop-unders also wait until the tab is out of sight; a minute covers that without lingering.
-    if (since > POPUP_ARM_MS && !(document.hidden && since < 60_000)) return;
-    if (isTabUnderRedirect(location.href, e.destination.url, clickedHref)) e.preventDefault();
+    const tabUnder =
+      (since <= POPUP_ARM_MS || (document.hidden && since < 60_000)) &&
+      isTabUnderRedirect(location.href, dest, clickedHref);
+    // The clicked on-site link is swapped for an ad site in this very tab: go where the user meant.
+    const hijack =
+      Date.now() < armedUntil && !clickedNewTab && isLinkHijack(location.href, dest, clickedHref);
+    if (!tabUnder && !hijack) return;
+    e.preventDefault();
+    if (hijack && clickedHref) location.assign(clickedHref);
   });
 }
 

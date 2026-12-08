@@ -1,6 +1,6 @@
 # AX Privacy — gizlilik
 
-Sürüm 5.7.1. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar tarayıcıdan çıkmaz.
+Sürüm 5.7.3. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar tarayıcıdan çıkmaz.
 
 ## Tarayıcıda kalanlar
 

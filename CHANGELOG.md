@@ -2,6 +2,19 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.7.3
+
+Yetişkin sitesi dizinindeki 324 ücretsiz tüp, OnlyFans sızıntı ve TikTok tarzı sitede AX açıkken yapılan taramada bulunan açıklar kapatıldı.
+
+- **Tıklanan bağlantının yerine reklam açılmaz:** sitenin kendi sayfasına giden bir bağlantıya tıklanınca bazı siteler sekmeyi script ile başka bir reklam sitesine gönderiyordu (pornmz). Artık bu yönlendirme durduruluyor ve tıklanan sayfa açılıyor. Giriş ve ödeme siteleri (Google, Apple, PayPal…) her zaman geçer.
+- **Video oynatıcıya tıklamak sekme açmaz:** gömülü oynatıcıdaki reklam scripti, oynatıcıya tıklanınca kendi sitesini yeni sekmede açabiliyordu, çünkü bir scriptin kendi sitesini açması giriş penceresi sayılıyordu (whereismyporn). Videonun üstüne yapılan tıklama artık hiçbir zaman pencere açma izni vermez.
+- **Yeni reklam sunucuları:** ruhmcaga.in, displayendpointstarring.com, 01tube.com, mydaddy.cc, porndude.tv, findcam.com, imlmediahub.com ile video küçük resmi gibi gösterilen yapay zekâ reklamları (deepnudehd.com, deepdresszone.com, genspicy.ai) üçüncü taraf olarak engellenir.
+- **Yerleşik gizleme kuralları:** engellenen bu reklam çerçevelerinin boş kutuları, video gibi görünen FapHouse bağlantıları (`/fh-out/`), tüp sitelerindeki canlı kamera banner'ları ve Stripchat beyaz etiketli kamera kutuları artık her sitede gizlenir.
+
+## 5.7.2
+
+- **Oynatıcısını kendisi yükleyen siteler yeniden çalışır:** eklenti hls.js, Video.js, Shaka ve dash.js adlarını sayfa açılmadan `window` üzerinde tutuyordu. `'Hls' in window` diye bakıp oynatıcıyı yalnız yoksa yükleyen sayfalar onu hiç yüklemiyor, video açılmıyordu. Artık yalnız reklam ayarı budanan oynatıcılar (JW Player, Fluid Player, KVS) önceden yakalanıyor; diğerleri sayfa yükledikten sonra fark ediliyor.
+
 ## 5.7.1
 
 - **Arkada kalan sekmede reklam açılmaz:** bir bağlantı yeni sekmede açıldıktan sonra sayfa, geride kalan sekmeyi script, meta refresh ya da form ile başka bir siteye (reklama) gönderemez. Chromium tıklama sırasındaki script yönlendirmesini bağlantı tıklaması saydığı için arka plandaki yönlendirme koruması bunu görmüyordu; artık sayfa içinde Navigation API ile durduruluyor. Koruma tıklamadan sonraki 5 saniye boyunca, sekme arka planda kaldıysa bir dakika boyunca açık kalır. Kullanıcının kendi tıklamaları ve tıklanan bağlantının kendisi her zaman geçer. Navigation API'si olmayan eski Firefox sürümlerinde yalnız arka plan koruması çalışır.

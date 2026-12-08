@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   callersOf,
+  isLinkHijack,
   isScriptLink,
   isTabUnder,
   isTabUnderRedirect,
@@ -145,5 +146,18 @@ describe('isTabUnderRedirect', () => {
   it('lets the clicked link and the same site through', () => {
     expect(isTabUnderRedirect(page, `${out}#top`, out)).toBe(false);
     expect(isTabUnderRedirect(page, 'https://netprime.me/next', out)).toBe(false);
+  });
+});
+
+describe('isLinkHijack', () => {
+  const next = 'https://netprime.me/title/9';
+  it('flags an on-site link swapped for another site', () => {
+    expect(isLinkHijack(page, 'https://ads.example.cn/index.html', next)).toBe(true);
+  });
+  it('lets the link itself, outside links and sign-in hosts through', () => {
+    expect(isLinkHijack(page, next, next)).toBe(false);
+    expect(isLinkHijack(page, 'https://ads.example.cn/', 'https://news.example/a')).toBe(false);
+    expect(isLinkHijack(page, 'https://accounts.google.com/o/oauth2', next)).toBe(false);
+    expect(isLinkHijack(page, 'https://ads.example.cn/', null)).toBe(false);
   });
 });

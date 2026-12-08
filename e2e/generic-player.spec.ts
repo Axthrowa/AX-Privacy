@@ -34,9 +34,19 @@ window.Hls = function () {};
 <div class="jw-flag-ads"><video id="ad" src="/ad.mp4" muted></video></div>
 <video id="content" src="/ad.mp4?film"></video>`;
 
+// Pages load hls.js or Video.js themselves only when the name is not on window yet.
+const LOADER = `<!doctype html><title>loader</title>
+<script>
+window.__missing = ['Hls', 'videojs', 'shaka', 'dashjs'].filter((n) => !(n in window));
+</script>
+<script>window.Hls = function () {};</script>`;
+
 function handle(req: IncomingMessage, res: ServerResponse) {
   const path = (req.url ?? '/').split('?')[0];
-  if (path === '/live.m3u8') {
+  if (path === '/loader') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(LOADER);
+  } else if (path === '/live.m3u8') {
     res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' });
     res.end(PLAYLIST);
   } else if (path === '/ad.mp4') {
@@ -185,4 +195,28 @@ test('a mid-roll does not wind the film that stays in the ad-flagged player', as
       return ad.currentTime >= ad.duration - 0.01;
     }),
   ).toBe(true);
+});
+
+test('a page that loads its player only when it is missing still loads it', async ({
+  context,
+  worker,
+}) => {
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id),
+      ),
+    )
+    .toContain('video-generic');
+  const page = await context.newPage();
+  await page.goto(`http://${SITE}:${port}/loader`);
+  expect(
+    await page.evaluate(() => (window as unknown as { __missing: string[] }).__missing),
+  ).toEqual(['Hls', 'videojs', 'shaka', 'dashjs']);
+  // The player it loaded still wakes the layer: the ad break is gone from the playlist.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await (await fetch('/live.m3u8')).text()).includes('ad1.ts')),
+    )
+    .toBe(false);
 });

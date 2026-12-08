@@ -142,6 +142,12 @@ const wrapOnce = (name: (typeof PLAYER_GLOBALS)[number], v: unknown): unknown =>
  * each script loads, before the page calls it. On `document`: element load events stop short of
  * window.
  */
+/** Player names that are only watched for: their presence wakes the layer. */
+const wakeIfPresent = () => {
+  const w = window as unknown as Record<string, unknown>;
+  if (PLAYER_GLOBALS.some((name) => w[name] !== undefined)) wake();
+};
+
 document.addEventListener(
   'load',
   (e) => {
@@ -157,11 +163,17 @@ document.addEventListener(
         // Read-only: play it as given.
       }
     }
+    wakeIfPresent();
   },
   true,
 );
+document.addEventListener('DOMContentLoaded', wakeIfPresent);
+wakeIfPresent();
 
+// Traps only for players whose call is pruned. A trap puts the name on window, and pages load
+// hls.js or Video.js only when `'Hls' in window` is false: those names are never trapped.
 for (const name of PLAYER_GLOBALS) {
+  if (!wrappers[name]) continue;
   if (Object.getOwnPropertyDescriptor(window, name)) {
     wake();
     continue;
