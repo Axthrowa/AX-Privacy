@@ -276,8 +276,10 @@ export function controlRules(
       },
       condition: {
         domainType: 'thirdParty' as chrome.declarativeNetRequest.DomainType,
-        // Header rules add to the toolbar count: on images every chat avatar and thumbnail did.
-        excludedResourceTypes: ['image', 'media', 'font', 'stylesheet'] as ResourceType[],
+        // Each header rule match adds to the toolbar count, so only the requests that can read
+        // the hints back: scripts and frames. On every fetch, each video segment and icon of a
+        // YouTube live stream counted.
+        resourceTypes: [SUB_FRAME, 'script'] as ResourceType[],
         ...(skip.length > 0 && { excludedInitiatorDomains: skip }),
       },
     });

@@ -13,6 +13,7 @@ import { siteProfile } from '../engines/core/control.ts';
 import { About } from './About.tsx';
 import { Brain } from './Brain.tsx';
 import { detectBrave } from './brave.ts';
+import { Icon } from './Icon.tsx';
 import { Lists } from './Lists.tsx';
 import { Log } from './Log.tsx';
 import { Matrix } from './Matrix.tsx';
@@ -129,7 +130,7 @@ function Dashboard() {
     <>
       <header>
         <span className="brand-icon" aria-hidden="true">
-          🛡️
+          <Icon name="shield" size={22} />
         </span>
         <h1>AX-Privacy</h1>
         <span className="brand-version">v{chrome.runtime.getManifest().version}</span>
@@ -408,13 +409,14 @@ function Sites({
         <p className="muted">{L('Duraklatılan site yok.', 'No paused sites.')}</p>
       ) : (
         <ul className="sites profiles">
-          {known.map((site) => {
+          {known.map((site, i) => {
             const paused = settings.pausedSites.includes(site);
             const p = siteProfile(settings, site);
             return (
               <li key={site}>
                 <div>
-                  <strong>{site}</strong>
+                  {/* The user asked that site names never show on this page. */}
+                  <strong>{`Site ${i + 1}`}</strong>
                   {paused ? (
                     <button
                       type="button"

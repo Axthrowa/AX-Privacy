@@ -91,7 +91,8 @@ test.describe('with the optional permissions granted', () => {
     await dash.goto(`chrome-extension://${extensionId}/dashboard.html#sites`);
     await dash.getByLabel('Duraklatılacak site').fill('example.com');
     await dash.getByRole('button', { name: 'Duraklat' }).click();
-    await expect(dash.getByText('example.com', { exact: true })).toBeVisible();
+    await expect(dash.getByText('Site 1', { exact: true })).toBeVisible();
+    await expect(dash.getByText('example.com', { exact: true })).toHaveCount(0);
     await expect(dash.getByRole('button', { name: 'Korumayı aç' })).toBeVisible();
   });
 });
@@ -105,7 +106,8 @@ test('settings export and import restore a pause without taking the Brave flag',
   await dash.goto(`chrome-extension://${extensionId}/dashboard.html#sites`);
   await dash.getByLabel('Duraklatılacak site').fill('paused.example');
   await dash.getByRole('button', { name: 'Duraklat' }).click();
-  await expect(dash.getByText('paused.example', { exact: true })).toBeVisible();
+  await expect(dash.getByText('Site 1', { exact: true })).toBeVisible();
+  await expect(dash.getByText('paused.example', { exact: true })).toHaveCount(0);
 
   const bag = await dash.evaluate(async () => {
     const r = (await chrome.runtime.sendMessage({ type: 'settings/export' })) as {
@@ -129,7 +131,8 @@ test('settings export and import restore a pause without taking the Brave flag',
   await dash.evaluate(async (data) => {
     await chrome.runtime.sendMessage({ type: 'settings/import', data });
   }, bag);
-  await expect(dash.getByText('paused.example', { exact: true })).toBeVisible();
+  await expect(dash.getByText('Site 1', { exact: true })).toBeVisible();
+  await expect(dash.getByText('paused.example', { exact: true })).toHaveCount(0);
   await dash.goto(`chrome-extension://${extensionId}/dashboard.html#about`);
   await expect(dash.getByText(browserLabel(browserKind), { exact: true })).toBeVisible();
 });

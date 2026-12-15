@@ -2,6 +2,21 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.8.2
+
+- **YouTube'da simge sayacı yayın boyunca artmaz:** üçüncü taraflara giden ayrıntılı tarayıcı bilgisini (Client Hints) silen kural her `fetch` isteğine uygulanıyordu. Canlı yayının birkaç saniyede bir gelen her video parçası (`googlevideo.com`) ve kaydırınca yüklenen her simge, engellenmediği halde sayaca ekleniyordu. Kural artık yalnız bu bilgiyi okuyabilen üçüncü taraf betiklere ve çerçevelere uygulanıyor. YouTube'un izleme kayıtları (`log_event`, `play.google.com/log`) gerçekten engellendiği için oturum açıkken kaydırırken sayılmaya devam eder.
+
+## 5.8.1
+
+- **Siteler sayfasında site adları görünmez:** duraklatılan ve ayarı değiştirilen siteler panelde adlarıyla değil "Site 1", "Site 2" diye listelenir; ekranı başkası görse de hangi sitelerin olduğu anlaşılmaz. Ayarlar ve "Korumayı aç" düğmesi aynı çalışır.
+
+## 5.8.0
+
+- **Yeni arayüz:** popup ve panel tek bir renk sisteminde birleşti: sade lacivert-gri yüzeyler, işlemler için tek mavi, "açık/korunuyor" için yeşil. Gradyanlar ve büyük harfli etiketler kalktı; metinler en az 4,5:1 kontrastla okunuyor.
+- **Popup'ta açık tema:** popup artık panelde seçilen açık ya da koyu temayı izliyor. Önceden yalnız koyu renkteydi.
+- **Panelde yan menü:** geniş pencerelerde sayfalar soldaki menüde, dar pencerelerde üstte kaydırılabilir sekmelerde. Her ayarın açıklaması kendi anahtarının altında, ayarlar arasında çizgi var.
+- **Okunur yazı boyutu:** Chrome eklenti sayfalarında yazıyı %75'e küçültüyordu; panel 10,5 px yerine artık 14 px yazıyla açılıyor. Klavyeyle gezinmede her düğme ve bağlantıda odak çerçevesi görünür; "hareketi azalt" ayarında geçişler kapanır.
+
 ## 5.7.5
 
 - **Kardeş sitelerin resim sunucusu reklam sunucusu sayılmaz:** AX-Brain, gizlediği kutudaki resimlerin sunucusunu 3 sitede görünce o sunucuyu her yerde engelliyordu. Aynı grubun siteleri (ör. hurimg.com kullanan Hürriyet, Posta, Fanatik) ortak bir resim sunucusu kullandığından, yanlış gizlenen bir "ilgili haberler" kutusu bütün grubun fotoğraflarını silebilirdi. Sayfanın görünür resimlerini de getiren sunucu artık öğrenilmiyor.

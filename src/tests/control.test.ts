@@ -385,7 +385,8 @@ describe('contentScripts', () => {
     const rule = controlRules(s).find((r) => r.id === RULE_CLIENT_HINTS);
     expect(rule?.condition.domainType).toBe('thirdParty');
     expect(rule?.condition.excludedInitiatorDomains).toEqual(['a.com']);
-    expect(rule?.condition.excludedResourceTypes).toContain('image');
+    // Not on fetches: every video segment would add to the toolbar count.
+    expect(rule?.condition.resourceTypes).toEqual(['sub_frame', 'script']);
     expect(rule?.action.requestHeaders).toContainEqual({
       header: 'sec-ch-ua-full-version-list',
       operation: 'remove',

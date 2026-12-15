@@ -529,7 +529,9 @@ function Popup() {
       const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
       const s = await send('popup/state', { url: active?.url ?? '' });
       setTab(active ?? null);
-      setSettings(await send('settings/get', {}));
+      const loaded = await send('settings/get', {});
+      document.documentElement.dataset.theme = loaded.theme;
+      setSettings(loaded);
       setState({ ...s, isBrave: await detectBrave(s.isBrave) });
       void send('lists/get', {})
         .then(setLists)
@@ -605,18 +607,18 @@ function Popup() {
 
   const level = report?.risk.level ?? 'none';
   const badge = !state.enabled
-    ? { cls: 'status-warning', text: L('KAPALI', 'OFF') }
+    ? { cls: 'status-warning', text: L('Kapalı', 'Off') }
     : level === 'high'
-      ? { cls: 'status-danger', text: L('TEHLİKELİ', 'DANGER') }
+      ? { cls: 'status-danger', text: L('Tehlikeli', 'Danger') }
       : level === 'medium'
-        ? { cls: 'status-warning', text: L('DİKKAT', 'CAUTION') }
-        : { cls: 'status-safe', text: L('GÜVENLİ', 'SAFE') };
+        ? { cls: 'status-warning', text: L('Dikkat', 'Caution') }
+        : { cls: 'status-safe', text: L('Güvenli', 'Safe') };
   const url = tab?.url ?? '';
   const protocol = url.startsWith('https:')
     ? 'HTTPS'
     : url.startsWith('http:')
       ? 'HTTP'
-      : L('SİSTEM', 'SYSTEM');
+      : L('Sistem', 'System');
 
   const staticRules =
     lists?.builtin.filter((l) => l.active).reduce((sum, l) => sum + (l.stats?.dnrRules ?? 0), 0) ??
@@ -737,7 +739,7 @@ function Popup() {
 
       <section className="card site-card">
         <div className="card-meta">
-          <span className="card-label">{L('AKTİF SİTE', 'ACTIVE SITE')}</span>
+          <span className="card-label">{L('Bu site', 'This site')}</span>
           <span className={`protocol-badge${protocol === 'HTTP' ? ' insecure' : ''}`}>
             {protocol}
           </span>
@@ -900,7 +902,7 @@ function Popup() {
       <section className="card ax-brain-card">
         <div className="card-meta">
           <span className="card-label">
-            {L('AX-BRAIN ÖĞRENEN KALKAN', 'AX-BRAIN LEARNING SHIELD')}
+            {L('AX-Brain öğrenen kalkan', 'AX-Brain learning shield')}
           </span>
           <span className="brain-chip">{L('Yerel AI', 'Local AI')}</span>
         </div>
@@ -1000,7 +1002,7 @@ function Popup() {
 
       {modules.length > 0 && (
         <section className="modules-section">
-          <div className="section-title">{L('KORUMA MODÜLLERİ', 'PROTECTION MODULES')}</div>
+          <div className="section-title">{L('Koruma modülleri', 'Protection modules')}</div>
           {modules.map((m) => (
             <div className="module-item" key={m.id}>
               <div className="module-text">
