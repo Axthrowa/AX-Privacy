@@ -276,6 +276,8 @@ export function controlRules(
       },
       condition: {
         domainType: 'thirdParty' as chrome.declarativeNetRequest.DomainType,
+        // Header rules add to the toolbar count: on images every chat avatar and thumbnail did.
+        excludedResourceTypes: ['image', 'media', 'font', 'stylesheet'] as ResourceType[],
         ...(skip.length > 0 && { excludedInitiatorDomains: skip }),
       },
     });
@@ -586,6 +588,12 @@ export function contentScripts(
     ...[...new Set(ms.flatMap((m) => sitesOff(s, m)))].flatMap(sitePatterns),
   ];
   const youtube = YOUTUBE_SITES.flatMap(sitePatterns);
+  // Government zones run no ads; their own windows and dialogs (e-Nabız appointments) must open.
+  const gov = ['gov.tr', 'bel.tr', 'pol.tr', 'tsk.tr', 'gov', 'mil'].map((z) => `*://*.${z}/*`);
+  const notOnGov = (c: chrome.scripting.RegisteredContentScript) => ({
+    ...c,
+    excludeMatches: [...(c.excludeMatches ?? []), ...gov],
+  });
   const script = (
     id: keyof typeof CONTENT_SCRIPT_FILES,
     world: 'ISOLATED' | 'MAIN' = 'ISOLATED',
@@ -634,11 +642,11 @@ export function contentScripts(
     ...(s.shields.cosmetic
       ? [
           cosmetic,
-          script('brain-scan', 'ISOLATED', undefined, 'network', 'brain'),
-          script('brain-signals', 'MAIN', undefined, 'network', 'brain'),
+          notOnGov(script('brain-scan', 'ISOLATED', undefined, 'network', 'brain')),
+          notOnGov(script('brain-signals', 'MAIN', undefined, 'network', 'brain')),
         ]
       : []),
-    ...(s.shields.popups ? [script('popups', 'MAIN')] : []),
+    ...(s.shields.popups ? [notOnGov(script('popups', 'MAIN'))] : []),
     scriptlets,
     ...(scriptletDelta
       ? [script('scriptlets-delta', 'ISOLATED', undefined, 'network', 'scriptlets')]

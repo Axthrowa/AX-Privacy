@@ -179,6 +179,13 @@ describe('contentScripts', () => {
     // Sign-in lock and other page security checks do not ride on the cosmetic shield.
     expect(ids).toContain('page-security');
   });
+  it('keeps the pop-up guard and AX-Brain off government zones', () => {
+    const byId = new Map(contentScripts(on).map((s) => [s.id, s]));
+    for (const id of ['popups', 'brain-scan', 'brain-signals']) {
+      expect(byId.get(id)?.excludeMatches).toContain('*://*.gov.tr/*');
+    }
+    expect(byId.get('cosmetic')?.excludeMatches ?? []).not.toContain('*://*.gov.tr/*');
+  });
   it('registers nothing when globally off', () => {
     expect(contentScripts({ ...on, enabled: false })).toEqual([]);
   });
@@ -378,6 +385,7 @@ describe('contentScripts', () => {
     const rule = controlRules(s).find((r) => r.id === RULE_CLIENT_HINTS);
     expect(rule?.condition.domainType).toBe('thirdParty');
     expect(rule?.condition.excludedInitiatorDomains).toEqual(['a.com']);
+    expect(rule?.condition.excludedResourceTypes).toContain('image');
     expect(rule?.action.requestHeaders).toContainEqual({
       header: 'sec-ch-ua-full-version-list',
       operation: 'remove',

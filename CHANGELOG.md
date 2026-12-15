@@ -2,6 +2,11 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.7.4
+
+- **Simge sayacı sonsuza kadar artmaz:** YouTube canlı yayın sohbetindeki her mesajla ve sayfa kaydırıldıkça yeni resimler yükleniyor, sayaç da her biri için artıyordu. Sebep reklam değildi: üçüncü taraf isteklerden ayrıntılı tarayıcı bilgisini silen başlık kuralı (Client Hints) her avatar ve küçük resimde sayaca ekleniyordu. Kural artık resim, video, yazı tipi ve stil dosyalarına uygulanmıyor.
+- **Devlet sitelerinde pencereler açılır:** e-Nabız'da randevu alırken açılan pencere, reklam olmadığı halde engelleniyordu. Pop-up koruması ve AX-Brain artık devlet bölgelerinde (gov.tr, bel.tr, pol.tr, tsk.tr, .gov, .mil) çalışmıyor. Bu sitelerde reklam bulunmuyor; ağ engelleme listeleri yine de çalışır.
+
 ## 5.7.3
 
 Yetişkin sitesi dizinindeki 324 ücretsiz tüp, OnlyFans sızıntı ve TikTok tarzı sitede AX açıkken yapılan taramada bulunan açıklar kapatıldı.
