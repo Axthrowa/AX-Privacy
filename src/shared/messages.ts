@@ -135,7 +135,7 @@ export interface Api {
    * the frames, images and videos in it (ad servers AX-Brain learns to block).
    */
   'brain/hidden': {
-    req: { reasons: string[]; features: number[]; sources?: string[] };
+    req: { reasons: string[]; features: number[]; sources?: string[]; shown?: string[] };
     res: null;
   };
   /** From the page: a script read a text canvas back or stored an ID (AX-Brain layer 2). */
@@ -468,19 +468,18 @@ export function parseMessage(raw: unknown): Message | null {
         : null;
     case 'brain/hidden': {
       const sources = m.sources ?? [];
+      const shown = m.shown ?? [];
+      const webUrls = (v: unknown, max: number): v is string[] =>
+        Array.isArray(v) &&
+        v.length <= max &&
+        v.every((u) => typeof u === 'string' && u.length <= 2048 && /^https?:\/\//.test(u));
       return isFeatureVector(m.features) &&
         Array.isArray(m.reasons) &&
         m.reasons.length <= 12 &&
         m.reasons.every((r) => typeof r === 'string' && /^[a-z-]{1,40}$/.test(r)) &&
-        Array.isArray(sources) &&
-        sources.length <= 8 &&
-        sources.every((u) => typeof u === 'string' && u.length <= 2048 && /^https?:\/\//.test(u))
-        ? {
-            type: m.type,
-            reasons: m.reasons as string[],
-            features: m.features,
-            sources: sources as string[],
-          }
+        webUrls(sources, 8) &&
+        webUrls(shown, 20)
+        ? { type: m.type, reasons: m.reasons as string[], features: m.features, sources, shown }
         : null;
     }
     case 'security/login':

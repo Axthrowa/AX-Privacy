@@ -2,6 +2,12 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 5.7.5
+
+- **Kardeş sitelerin resim sunucusu reklam sunucusu sayılmaz:** AX-Brain, gizlediği kutudaki resimlerin sunucusunu 3 sitede görünce o sunucuyu her yerde engelliyordu. Aynı grubun siteleri (ör. hurimg.com kullanan Hürriyet, Posta, Fanatik) ortak bir resim sunucusu kullandığından, yanlış gizlenen bir "ilgili haberler" kutusu bütün grubun fotoğraflarını silebilirdi. Sayfanın görünür resimlerini de getiren sunucu artık öğrenilmiyor.
+- **AX-Brain hareketli sayfalarda taramayı bırakmaz:** sürekli kendini yeniden çizen bir haber bandı ya da slayt, sayfa değişikliklerinin taranmasını sonsuza kadar erteliyordu. Kaydırınca gelen reklamlar bakılmadan kalıyordu. Tarama artık en geç 200 ms içinde çalışıyor.
+- **Güncellemede kurulum bir kez çalışır:** her güncellemede kurallar ve filtreler iki kez baştan yazılıyordu.
+
 ## 5.7.4
 
 - **Simge sayacı sonsuza kadar artmaz:** YouTube canlı yayın sohbetindeki her mesajla ve sayfa kaydırıldıkça yeni resimler yükleniyor, sayaç da her biri için artıyordu. Sebep reklam değildi: üçüncü taraf isteklerden ayrıntılı tarayıcı bilgisini silen başlık kuralı (Client Hints) her avatar ve küçük resimde sayaca ekleniyordu. Kural artık resim, video, yazı tipi ve stil dosyalarına uygulanmıyor.

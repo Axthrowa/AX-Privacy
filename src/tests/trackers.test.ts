@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adServerDomains,
   hasIdParam,
   learnedDomains,
   looksLikeId,
@@ -76,6 +77,16 @@ describe('AX-Brain layer 2: tracker learning', () => {
 });
 
 describe('AX-Brain: learning ad servers from hidden ads', () => {
+  it('never takes the image server the page also shows its own pictures from', () => {
+    // hurriyet.com.tr hides a box with i4.hurimg.com images while its photos come from i2.hurimg.com.
+    expect(
+      adServerDomains(
+        'hurriyet.com.tr',
+        ['https://i4.hurimg.com/', 'https://ads.adsrv.net/', 'https://www.hurriyet.com.tr/'],
+        ['https://i2.hurimg.com/'],
+      ),
+    ).toEqual(['adsrv.net']);
+  });
   it('blocks a server whose ads were hidden on 3 sites, and unlearns a site that broke', () => {
     const m = new Map<string, TrackerRecord>();
     expect(observe(m, 'adsrv.net', 'a.com', 'ad', 1)).toBe(false);

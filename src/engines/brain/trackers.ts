@@ -6,6 +6,7 @@ import { PROTECTED_HOSTS } from '../core/protected-hosts.ts';
 import { looksLikeId } from './id-value.ts';
 import { IMMUNE_ROOTS } from './brain.ts';
 import { isSafePlatform } from './scorer.ts';
+import { siteKey } from '../../shared/url.ts';
 
 export { looksLikeId };
 
@@ -93,6 +94,22 @@ const SHARED_HOSTS = [
   'brightcove.net',
 ];
 export const sharedHost = (domain: string) => SHARED_HOSTS.some((h) => under(domain, h));
+
+/**
+ * Sites of a hidden ad's servers that may be learned as ad servers on `site`: not the site itself,
+ * and none that also serves the page's visible images (`shown`), as sister sites' shared image
+ * server does.
+ */
+export function adServerDomains(
+  site: string,
+  sources: readonly string[],
+  shown: readonly string[],
+): string[] {
+  const visible = new Set(shown.map(siteKey));
+  return [...new Set(sources.map(siteKey))].filter(
+    (d): d is string => !!d && d !== site && !visible.has(d),
+  );
+}
 
 /** Pages need these files; at most their cookies go (Privacy Badger's "cookieblock" list). */
 export function cookieOnly(domain: string): boolean {

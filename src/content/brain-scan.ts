@@ -286,6 +286,7 @@ function evaluate(el: Element): void {
         reasons: res.reasons,
         features: extractFeatures(el, ctx),
         sources: sourcesOf(el),
+        shown: shownSources(),
       }).catch(() => undefined);
     }
   } catch {
@@ -304,6 +305,15 @@ function sourcesOf(el: Element): string[] {
     nodes.slice(0, 40).map((n) => (n as HTMLImageElement).src),
     root,
   );
+}
+
+/** Other sites' servers of the images and frames still on show: the site's own picture servers. */
+function shownSources(): string[] {
+  const visible = [...document.querySelectorAll(AD_SOURCE_SELECTOR)]
+    .filter((n) => !n.closest('[data-ax-hidden]') && n.getClientRects().length > 0)
+    .slice(0, 400)
+    .map((n) => (n as HTMLImageElement).src);
+  return adSources(visible, root, 20);
 }
 
 /** Unsure by the page model: hidden only if Gemini Nano on the device says it is an ad. */
@@ -420,8 +430,8 @@ function start(): void {
         if (late) lateInjected.add(n);
       }
     }
-    clearTimeout(timer);
-    timer = setTimeout(flush, DEBOUNCE_MS);
+    // Not restarted on each change: a ticker restyling itself every frame would hold scans off forever.
+    timer ??= setTimeout(flush, DEBOUNCE_MS);
   });
   observer.observe(document.documentElement, {
     childList: true,

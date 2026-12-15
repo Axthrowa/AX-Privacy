@@ -74,6 +74,7 @@ describe('parseMessage', () => {
       reasons: ['iab-dimension'],
       features,
       sources: [],
+      shown: [],
     });
     const sources = ['https://ads.example/'];
     expect(parseMessage({ type: 'brain/hidden', reasons: [], features, sources })).toEqual({
@@ -81,6 +82,7 @@ describe('parseMessage', () => {
       reasons: [],
       features,
       sources,
+      shown: [],
     });
     for (const bad of [['javascript:x'], 'x', new Array(9).fill('https://a.b/'), [1]]) {
       expect(

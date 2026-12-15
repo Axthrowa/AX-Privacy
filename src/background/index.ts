@@ -544,13 +544,12 @@ function setUpThisVersion(): void {
   });
 }
 
-chrome.runtime.onInstalled.addListener(setUpThisVersion);
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') void chrome.tabs.create({ url: 'dashboard.html#welcome' });
 });
 
-// Files of an unpacked extension can change between browser runs, and then onInstalled never fires:
-// the new code would run on the old version's rules and scripts.
+// Every install and update, and also files of an unpacked extension changed between browser runs
+// (onInstalled never fires then). Not on onInstalled as well: the worker start already runs this.
 void chrome.storage.local.get(VERSION_KEY).then((stored) => {
   if (stored[VERSION_KEY] !== chrome.runtime.getManifest().version) setUpThisVersion();
 });

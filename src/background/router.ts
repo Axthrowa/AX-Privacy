@@ -77,7 +77,12 @@ export interface RouterDeps {
     features: number[] | null,
   ): Promise<void>;
   /** AX-Brain hid an ad served by these addresses; the ad servers among them are learned. */
-  brainAdSources(pageUrl: string, sources: string[], incognito: boolean): Promise<void>;
+  brainAdSources(
+    pageUrl: string,
+    sources: string[],
+    incognito: boolean,
+    shown: string[],
+  ): Promise<void>;
   brainPause(tabId: number): Promise<void>;
   /** AX-Brain off on the tab's site for 7 days, and what it hid there unlearned; no reload. */
   brainBroke(tabId: number, url: string, incognito: boolean): Promise<void>;
@@ -506,7 +511,12 @@ export function createRouter(deps: RouterDeps) {
           ctx.incognito ? null : msg.features,
         );
         if (msg.sources?.length) {
-          await deps.brainAdSources(ctx.tabUrl ?? ctx.url, msg.sources, ctx.incognito === true);
+          await deps.brainAdSources(
+            ctx.tabUrl ?? ctx.url,
+            msg.sources,
+            ctx.incognito === true,
+            msg.shown ?? [],
+          );
         }
         return null;
       case 'brain/pause':

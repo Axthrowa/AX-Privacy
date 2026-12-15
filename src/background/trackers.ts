@@ -1,4 +1,5 @@
 import {
+  adServerDomains,
   hasIdParam,
   learnedDomains,
   observe,
@@ -138,18 +139,20 @@ export const MAX_AD_SOURCES = 8;
 /**
  * AX-Brain hid an ad on the page: the third parties that served its frames, images and videos.
  * Unlike page notes, these count for an unknown domain too, but only ads hidden on several sites
- * block one (AD_BLOCK_SITES), and the page cannot name another site than its own.
+ * block one (AD_BLOCK_SITES), and the page cannot name another site than its own. `shown`: servers
+ * of the page's visible images and frames; one of those also serves the site's own pictures (sister
+ * sites share an image server), so it is no ad server, whatever sat in the hidden box.
  */
 export async function noteAdSources(
   pageUrl: string,
   sources: readonly string[],
   incognito: boolean,
+  shown: readonly string[] = [],
 ): Promise<void> {
   const site = siteKey(pageUrl);
   if (incognito || !site) return;
-  const domains = new Set(sources.slice(0, MAX_AD_SOURCES).map(siteKey));
-  for (const domain of domains) {
-    if (domain && domain !== site) await record(domain, site, ['ad'], false);
+  for (const domain of adServerDomains(site, sources.slice(0, MAX_AD_SOURCES), shown)) {
+    await record(domain, site, ['ad'], false);
   }
 }
 
