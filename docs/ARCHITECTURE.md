@@ -157,7 +157,7 @@ Hiçbir veri cihaz dışına gönderilmez. Tek ağ çağrıları şunlardır: ku
 
 ## 6. İstatistik doğruluğu (MV3 kısıtı)
 
-- `webRequest` üzerinden görülen `ERR_BLOCKED_BY_CLIENT` hatasının hangi engelleyiciden geldiği ayırt edilemez. Audit'e göre Brave'de 5 engelleyici + Shields çalışıyor. Bu nedenle sayılar yalnızca `declarativeNetRequest.getMatchedRules()` ile alınır (izin: `declarativeNetRequestFeedback`).
+- `webRequest` üzerinden görülen `ERR_BLOCKED_BY_CLIENT` hatasının hangi engelleyiciden geldiği ayırt edilemez. Audit'e göre Brave'de 5 engelleyici + Shields çalışıyor. Simge sayacı (5.9.3) bu yüzden Shields'in durdurduklarını da içerebilir. Tarayıcının kendi sayısı kullanılmaz: başlık değiştiren kuralları ve tekrarları da sayar.
 - Kısıt: Bu çağrı 10 dakikada 20 kez ile sınırlı (kullanıcı hareketi hariç). Plan:
   - `alarms` ile en sık 30 saniyede bir `minTimeStamp` ile artımlı okuma yapılır.
   - Popup açılınca anlık okuma yapılır.

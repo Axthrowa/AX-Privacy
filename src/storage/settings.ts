@@ -1,6 +1,7 @@
 import { BUILTIN_IDS, BUILTIN_LISTS } from '../filters/catalog.ts';
+import type { PopupMode } from '../engines/popup/click.ts';
 import { matrixLine, parseMatrix } from '../engines/core/matrix.ts';
-import { isFingerprintLevel } from '../shared/messages.ts';
+import { isFingerprintLevel, isPopupMode, isTheme } from '../shared/messages.ts';
 import type {
   PrivacySettings,
   Settings,
@@ -10,6 +11,7 @@ import type {
   VideoSettings,
 } from '../shared/types.ts';
 import { isValidSite, siteList } from '../shared/site.ts';
+import { DEFAULT_UI, normalizeUi } from '../shared/ui.ts';
 import { isDefaultLevel, LEVEL_LAYERS } from '../shared/site-level.ts';
 import { channelList, DEFAULT_SPONSOR_MODES, sponsorModes } from '../shared/sponsor.ts';
 
@@ -32,6 +34,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   pauseUntil: {},
   enabled: true,
   pausedSites: [],
+  popupAllow: [],
+  badgeCount: true,
   enabledLists: BUILTIN_LISTS.filter((l) => l.defaultEnabled).map((l) => l.id),
   customRules: '',
   userLists: [],
@@ -53,6 +57,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     clearSiteData: false,
     keepSiteData: [],
     detailedReports: false,
+    learnTrackers: false,
   },
   video: {
     youtubeAds: true,
@@ -69,7 +74,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     sponsorChannels: [],
   },
   theme: 'dark',
-  shields: { cosmetic: true, popups: true },
+  ui: { ...DEFAULT_UI },
+  shields: { cosmetic: true, popups: true, popupMode: 'balanced', popupNotice: true },
   matrix: { on: false, rules: [] },
   siteProfiles: {},
   defaultLevel: 'full',
@@ -129,6 +135,7 @@ function normalizePrivacy(raw: unknown): PrivacySettings {
     hideLocalIps: bool(r.hideLocalIps, d.hideLocalIps),
     hideLocale: bool(r.hideLocale, d.hideLocale),
     detailedReports: bool(r.detailedReports, d.detailedReports),
+    learnTrackers: bool(r.learnTrackers, d.learnTrackers),
   };
 }
 
@@ -196,6 +203,8 @@ export function normalizeSettings(raw: unknown): Settings {
     pausedSites: Array.isArray(r.pausedSites)
       ? [...new Set(r.pausedSites.filter(isValidSite))].sort()
       : [],
+    popupAllow: siteList(r.popupAllow),
+    badgeCount: bool(r.badgeCount, d.badgeCount),
     enabledLists: wanted
       ? BUILTIN_LISTS.map((l) => l.id).filter((id) => wanted.includes(id) && BUILTIN_IDS.has(id))
       : d.enabledLists,
@@ -204,10 +213,15 @@ export function normalizeSettings(raw: unknown): Settings {
     isBrave: typeof r.isBrave === 'boolean' ? r.isBrave : null,
     privacy: normalizePrivacy(r.privacy),
     video,
-    theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : d.theme,
+    theme: isTheme(r.theme) ? r.theme : d.theme,
+    ui: normalizeUi(r.ui),
     shields: {
       cosmetic: bool(record(r.shields).cosmetic, d.shields.cosmetic),
       popups: bool(record(r.shields).popups, d.shields.popups),
+      popupMode: isPopupMode(record(r.shields).popupMode)
+        ? (record(r.shields).popupMode as PopupMode)
+        : d.shields.popupMode,
+      popupNotice: bool(record(r.shields).popupNotice, d.shields.popupNotice),
     },
     matrix: {
       on: bool(record(r.matrix).on, false),

@@ -24,19 +24,35 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "commands": {
+    "pause": {
+      "suggested_key": { "default": "Alt+Shift+P" },
+      "description": "__MSG_commandPause__"
+    },
+    "pick": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "__MSG_commandPick__"
+    },
+    "sign-in": {
+      "suggested_key": { "default": "Alt+Shift+L" },
+      "description": "__MSG_commandSignIn__"
+    }
+  },
   "permissions": [
     "activeTab",
     "alarms",
     "browsingData",
+    "contextMenus",
     "declarativeNetRequest",
     "offscreen",
     "privacy",
     "storage",
     "scripting",
     "tabs",
-    "webNavigation"
+    "webNavigation",
+    "webRequest"
   ],
-  "optional_permissions": ["webRequest", "declarativeNetRequestFeedback"],
+  "optional_permissions": ["declarativeNetRequestFeedback"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "declarative_net_request": {
     "rule_resources": [

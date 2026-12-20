@@ -169,15 +169,38 @@ describe('controlRules', () => {
 
 describe('contentScripts', () => {
   it('drops the cosmetic and pop-up shields when their global switch is off', () => {
-    const ids = contentScripts({ ...on, shields: { cosmetic: false, popups: false } }).map(
-      (s) => s.id,
-    );
+    const ids = contentScripts({
+      ...on,
+      shields: { ...on.shields, cosmetic: false, popups: false },
+    }).map((s) => s.id);
     expect(ids).not.toContain('cosmetic');
     expect(ids).not.toContain('brain-scan');
     expect(ids).not.toContain('popups');
     expect(ids).toContain('scriptlets');
     // Sign-in lock and other page security checks do not ride on the cosmetic shield.
     expect(ids).toContain('page-security');
+  });
+  it('runs the pop-up guard relaxed on allowed sites and in the chosen mode elsewhere', () => {
+    const s = {
+      ...on,
+      popupAllow: ['shop.example', 'paused.example'],
+      pausedSites: ['paused.example'],
+      shields: { ...on.shields, popupMode: 'strict' as const },
+    };
+    const byId = new Map(contentScripts(s).map((c) => [c.id, c]));
+    expect(byId.get('popups')?.js).toEqual(['content/popup-mode/strict.js', 'content/popups.js']);
+    expect(byId.get('popups')?.excludeMatches).toContain('*://*.shop.example/*');
+    const relaxed = byId.get('popups-allowed');
+    expect(relaxed?.js).toEqual(['content/popup-mode/relaxed.js', 'content/popups.js']);
+    expect(relaxed?.matches).toContain('*://*.shop.example/*');
+    // Pausing still wins over the permission.
+    expect(relaxed?.excludeMatches).toContain('*://*.paused.example/*');
+    const quiet = { ...on, shields: { ...on.shields, popupNotice: false } };
+    expect(contentScripts(quiet).map((c) => c.id)).not.toContain('popup-notice');
+    // The default needs no mode file and no second registration.
+    const plain = new Map(contentScripts(on).map((c) => [c.id, c]));
+    expect(plain.get('popups')?.js).toEqual(['content/popups.js']);
+    expect(plain.has('popups-allowed')).toBe(false);
   });
   it('keeps the pop-up guard and AX-Brain off government zones', () => {
     const byId = new Map(contentScripts(on).map((s) => [s.id, s]));
@@ -221,6 +244,7 @@ describe('contentScripts', () => {
       'brain-scan',
       'brain-signals',
       'popups',
+      'popup-notice',
       'scriptlets',
       'miner-guard',
       'page-security',
@@ -235,6 +259,7 @@ describe('contentScripts', () => {
       'brain-scan',
       'brain-signals',
       'popups',
+      'popup-notice',
       'scriptlets',
       'miner-guard',
       'page-security',
@@ -257,6 +282,7 @@ describe('contentScripts', () => {
       'brain-scan',
       'brain-signals',
       'popups',
+      'popup-notice',
       'scriptlets',
       'miner-guard',
       'page-security',
@@ -284,6 +310,7 @@ describe('contentScripts', () => {
       'brain-scan',
       'brain-signals',
       'popups',
+      'popup-notice',
       'scriptlets',
       'miner-guard',
       'page-security',
@@ -323,16 +350,17 @@ describe('contentScripts', () => {
       'brain-scan',
       'brain-signals',
       'popups',
+      'popup-notice',
       'scriptlets',
       'miner-guard',
       'page-security',
       'yt-skip',
       'video-ads',
     ]);
-    expect(scripts[7]).toMatchObject({ js: ['content/yt-skip.js'] });
-    expect(scripts[7]?.matches).toContain('*://*.youtube.com/*');
-    expect(scripts[7]?.matches).not.toContain('*://*.twitch.tv/*');
-    expect(scripts[8]?.matches).toEqual([
+    expect(scripts[8]).toMatchObject({ js: ['content/yt-skip.js'] });
+    expect(scripts[8]?.matches).toContain('*://*.youtube.com/*');
+    expect(scripts[8]?.matches).not.toContain('*://*.twitch.tv/*');
+    expect(scripts[9]?.matches).toEqual([
       '*://youtube.com/*',
       '*://*.youtube.com/*',
       '*://youtube-nocookie.com/*',
@@ -346,7 +374,7 @@ describe('contentScripts', () => {
       else expect(s.world).toBeUndefined();
     }
     // Each chosen job is spelled by a file that runs before the script.
-    expect(scripts[8]?.js).toEqual(['content/ad-mode/mute.js', 'content/video-ads.js']);
+    expect(scripts[9]?.js).toEqual(['content/ad-mode/mute.js', 'content/video-ads.js']);
     const both = contentScripts({ ...on, video: { ...video, adSpeedUp: true } });
     expect(both.find((s) => s.id === 'video-ads')?.js).toEqual([
       'content/ad-mode/mute.js',

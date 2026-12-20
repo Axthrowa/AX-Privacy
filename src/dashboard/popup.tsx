@@ -1,8 +1,9 @@
+import type { PauseMinutes, PopupCard } from '../shared/ui.ts';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { Icon } from './Icon.tsx';
 import { Switch } from './Toggle.tsx';
 import { useEffect, useState } from 'react';
-import { L } from '../shared/i18n.ts';
+import { L, LOCALE } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import { currentProfile } from '../shared/privacy-profiles.ts';
 import { defaultProfile } from '../storage/settings.ts';
@@ -13,6 +14,7 @@ import { detectBrave } from './brave.ts';
 import { matrixVerdict, parseMatrix, setCell } from '../engines/core/matrix.ts';
 import { siteKey } from '../shared/url.ts';
 import { Fix } from './Fix.tsx';
+import { applyLook } from './look.ts';
 import { mount } from './mount.tsx';
 import {
   DEFAULT_LEVELS,
@@ -284,7 +286,43 @@ function MatrixCells({
   );
 }
 
-function Report({ report, matched }: { report: TabReport; matched: number | null }) {
+/** Windows blocked on this page, and the switch that lets this site open them. */
+function BlockedPopups({
+  hosts,
+  allowed,
+  onChange,
+}: {
+  hosts: string[];
+  allowed: boolean;
+  onChange(allowed: boolean): void;
+}) {
+  if (hosts.length === 0 && !allowed) return null;
+  const title = L('Bu sitede pencerelere izin ver', 'Allow windows on this site');
+  return (
+    <section className="card">
+      {hosts.length > 0 && (
+        <p className="note">
+          {L('Engellenen pencere', 'Blocked window')}:{' '}
+          {hosts.map((h) => h || L('adressiz', 'no address')).join(', ')}
+        </p>
+      )}
+      <div className="module-item">
+        <div className="module-text">
+          <div className="module-title">{title}</div>
+          <div className="module-desc">
+            {L(
+              'Giriş veya ödeme penceresi açılmıyorsa açın. Kesin reklamlar yine engellenir.',
+              'Turn on if a sign-in or payment window does not open. Clear ads stay blocked.',
+            )}
+          </div>
+        </div>
+        <Switch aria-label={title} checked={allowed} onChange={onChange} />
+      </div>
+    </section>
+  );
+}
+
+function Report({ report }: { report: TabReport }) {
   const third = report.hosts.filter((h) => h.thirdParty);
   const blocked = report.hosts.filter((h) => h.blocked > 0).length;
   const { consent } = report;
@@ -298,11 +336,11 @@ function Report({ report, matched }: { report: TabReport; matched: number | null
           )}
         </p>
       ) : (
-        matched !== null && (
+        report.blocked > 0 && (
           <p className="note">
             {L(
-              `AX kuralları bu sayfada ${matched} kez devreye girdi.`,
-              `AX rules acted ${matched} times on this page.`,
+              `Bu sayfada ${report.blocked} farklı reklam ya da izleyici adresi engellendi. Tekrarlar ve arka plandaki ölçüm istekleri sayılmaz.`,
+              `${report.blocked} different ad or tracker addresses were blocked on this page. Repeats and background measurements are not counted.`,
             )}
           </p>
         )
@@ -530,7 +568,7 @@ function Popup() {
       const s = await send('popup/state', { url: active?.url ?? '' });
       setTab(active ?? null);
       const loaded = await send('settings/get', {});
-      document.documentElement.dataset.theme = loaded.theme;
+      applyLook(loaded);
       setSettings(loaded);
       setState({ ...s, isBrave: await detectBrave(s.isBrave) });
       void send('lists/get', {})
@@ -593,6 +631,8 @@ function Popup() {
         customRules: settings.customRules.split(/\r?\n/).filter(Boolean).length,
         userLists: settings.userLists.length,
         matched,
+        blocked: report?.blocked ?? null,
+        windows: report?.popups ?? [],
         privacyProfile: profileName,
         ...(fixedBy !== undefined && { fixedBy }),
       }),
@@ -717,6 +757,13 @@ function Popup() {
   const govTop =
     !!report?.url && report.risk.level === 'none' && report.risk.official?.kind === 'gov';
 
+  const compact = settings?.ui.compact ?? false;
+  const card = (c: PopupCard) =>
+    !settings?.ui.hiddenCards.includes(c) && (!compact || c === 'stats');
+  const pauseEnd = site === null ? undefined : settings?.pauseUntil[site];
+  const pauseFor = (minutes: PauseMinutes) =>
+    site && void run(() => send('site/pauseBriefly', { site, minutes }));
+
   return (
     <main className="popup-container">
       <header className="header">
@@ -729,9 +776,24 @@ function Popup() {
             <span className="brand-version">v{version}</span>
           </div>
         </div>
-        <div className={`status-badge ${badge.cls}`} role="status">
-          <span className="status-indicator" />
-          <span>{badge.text}</span>
+        <div className="header-end">
+          <div className={`status-badge ${badge.cls}`} role="status">
+            <span className="status-indicator" />
+            <span>{badge.text}</span>
+          </div>
+          <button
+            type="button"
+            className={`btn-view${compact ? ' is-compact' : ''}`}
+            aria-label={
+              compact ? L('Ayrıntılı görünüm', 'Detailed view') : L('Sade görünüm', 'Compact view')
+            }
+            title={
+              compact ? L('Ayrıntılı görünüm', 'Detailed view') : L('Sade görünüm', 'Compact view')
+            }
+            onClick={() => void run(() => send('ui/set', { ui: { compact: !compact } }), false)}
+          >
+            <Icon name="chevron" />
+          </button>
         </div>
       </header>
 
@@ -768,7 +830,49 @@ function Popup() {
                   : L('Koruma Duraklatıldı', 'Protection Paused')}
             </span>
           </button>
-          {site !== null && settings && state.enabled && (
+          {canFix && !state.paused && (
+            <div className="action-row">
+              <button
+                type="button"
+                className="btn-ghost"
+                title={L(
+                  'Bu sitede korumayı 10 dakika kapatır ve sayfayı yeniler; sonra kendiliğinden açılır.',
+                  'Turns protection off on this site for 10 minutes and reloads the page; it comes back by itself.',
+                )}
+                onClick={() => pauseFor(10)}
+              >
+                {L('Giriş çalışmıyor', 'Sign-in is stuck')}
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                title={L('30 dakika duraklat', 'Pause for 30 minutes')}
+                aria-label={L('30 dakika duraklat', 'Pause for 30 minutes')}
+                onClick={() => pauseFor(30)}
+              >
+                <Icon name="pause" size={12} /> {L('30 dk', '30 min')}
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                title={L('1 saat duraklat', 'Pause for 1 hour')}
+                aria-label={L('1 saat duraklat', 'Pause for 1 hour')}
+                onClick={() => pauseFor(60)}
+              >
+                <Icon name="pause" size={12} /> {L('1 saat', '1 hour')}
+              </button>
+            </div>
+          )}
+          {state.paused && pauseEnd !== undefined && (
+            <p className="level-hint" role="status">
+              {L('Koruma kendiliğinden açılır:', 'Protection comes back by itself at')}{' '}
+              {new Date(pauseEnd).toLocaleTimeString(LOCALE, {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </p>
+          )}
+          {!compact && site !== null && settings && state.enabled && (
             <ToggleGroup.Root
               type="single"
               className="level-row"
@@ -791,7 +895,7 @@ function Popup() {
               ))}
             </ToggleGroup.Root>
           )}
-          {site !== null && settings && state.enabled && (
+          {!compact && site !== null && settings && state.enabled && (
             <p className="level-hint">
               {siteLevel
                 ? LEVEL_HINT[siteLevel]
@@ -801,7 +905,7 @@ function Popup() {
                 L(' (Tüm siteler ayarından)', ' (from the all-sites setting)')}
             </p>
           )}
-          {settings && state.enabled && (
+          {!compact && settings && state.enabled && (
             <ToggleGroup.Root
               type="single"
               className="level-row"
@@ -846,161 +950,212 @@ function Popup() {
         </div>
       </section>
 
-      <section className="stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon-wrapper blocked-icon">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
-              />
-            </svg>
+      {canFix && !fixing && !state.paused && report?.reloaded && (
+        <section className="card" role="status">
+          <p className="module-title">
+            {L('Bu sitede bir şey mi bozuk?', 'Is something broken on this site?')}
+          </p>
+          <p className="note">
+            {L(
+              'Sayfayı üst üste yenilediniz. Katmanları tek tek kapatıp bozan katmanı bulabilirim.',
+              'You reloaded the page twice in a row. Layers can be turned off one at a time to find the one that breaks it.',
+            )}
+          </p>
+          <div className="action-row">
+            <button type="button" onClick={() => setFixing(true)}>
+              {L('Sorunu bul', 'Find the problem')}
+            </button>
           </div>
-          <div className="stat-content">
-            <span className="stat-number stat-rules">{lists ? formatCount(totalRules) : '…'}</span>
-            <span className="stat-label">{L('Aktif Kural Kalkanı', 'Active Rule Shield')}</span>
+        </section>
+      )}
+
+      {canFix && settings && fixing && (
+        <section className="card">
+          <Fix
+            site={site}
+            original={{ ...defaultProfile(settings), ...settings.siteProfiles[site] }}
+            run={run}
+            onReport={(fixedBy) =>
+              void copyReport(fixedBy)
+                .then(() =>
+                  chrome.tabs.create({ url: 'https://github.com/Axthrowa/AX-Privacy/issues/new' }),
+                )
+                .catch((e: unknown) => setError(String(e)))
+            }
+            onClose={() => setFixing(false)}
+          />
+        </section>
+      )}
+
+      {card('stats') && (
+        <section className="stats-grid">
+          <div className="stat-card">
+            <div className="stat-icon-wrapper blocked-icon">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
+                />
+              </svg>
+            </div>
+            <div className="stat-content">
+              <span className="stat-number stat-rules">{report ? report.blocked : '…'}</span>
+              <span className="stat-label">
+                {L('Bu sayfada engellenen', 'Blocked on this page')}
+              </span>
+            </div>
           </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon-wrapper shield-icon">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
-              />
-            </svg>
+          <div className="stat-card">
+            <div className="stat-icon-wrapper shield-icon">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"
+                />
+              </svg>
+            </div>
+            <div className="stat-content">
+              <span
+                className={`stat-number ${state.enabled && securityOn ? 'stat-active' : 'stat-disabled'}`}
+              >
+                {state.enabled && securityOn ? L('Aktif', 'Active') : L('Kapalı', 'Off')}
+              </span>
+              <span className="stat-label">{L('Tehdit Kalkanı', 'Threat Shield')}</span>
+            </div>
           </div>
-          <div className="stat-content">
-            <span
-              className={`stat-number ${state.enabled && securityOn ? 'stat-active' : 'stat-disabled'}`}
-            >
-              {state.enabled && securityOn ? L('Aktif', 'Active') : L('Kapalı', 'Off')}
-            </span>
-            <span className="stat-label">{L('Tehdit Kalkanı', 'Threat Shield')}</span>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {report?.url && (report.risk.level !== 'none' || report.risk.official) && !govTop && (
         <Security risk={report.risk} />
       )}
 
-      <section className="card ax-brain-card">
-        <div className="card-meta">
-          <span className="card-label">
-            {L('AX-Brain öğrenen kalkan', 'AX-Brain learning shield')}
-          </span>
-          <span className="brain-chip">{L('Yerel AI', 'Local AI')}</span>
-        </div>
-        <div className="ax-brain-body">
-          <p className="ax-brain-desc">
-            {L(
-              'Sayfadaki herhangi bir reklamı seçip gizleyin; kalkan anında öğrenir ve kalıcı olarak engeller.',
-              'Pick any ad on the page to hide it; the shield learns at once and blocks it for good.',
-            )}
-          </p>
-          <button
-            type="button"
-            className="btn-picker"
-            disabled={!active || site === null || tab?.id === undefined}
-            onClick={() => {
-              if (tab?.id === undefined) return;
-              void send('picker/start', { tabId: tab.id })
-                .then(() => window.close())
-                .catch((e: unknown) => setError(String(e)));
-            }}
-          >
-            <Icon name="target" />
-            <span>{L('Reklamı Seç ve Öğret', 'Pick an Ad and Teach')}</span>
-          </button>
-          <div className="ax-brain-stats-row">
-            <span className="ax-brain-stats">
-              {L('Öğrenilen', 'Learned')}: {learned} {L('kural', 'rules')} • {threats ?? 0}{' '}
-              {L('tehdit engellendi', 'threats blocked')}
+      {settings?.shields.popups && site !== null && !state.paused && state.enabled && (
+        <BlockedPopups
+          hosts={report?.popups ?? []}
+          allowed={settings.popupAllow.includes(site)}
+          onChange={(allowed) => void run(() => send('popup/setAllowed', { site, allowed }))}
+        />
+      )}
+
+      {card('brain') && (
+        <section className="card ax-brain-card">
+          <div className="card-meta">
+            <span className="card-label">
+              {L('AX-Brain öğrenen kalkan', 'AX-Brain learning shield')}
             </span>
+            <span className="brain-chip">{L('Yerel AI', 'Local AI')}</span>
+          </div>
+          <div className="ax-brain-body">
+            <p className="ax-brain-desc">
+              {L(
+                'Sayfadaki herhangi bir reklamı seçip gizleyin; kalkan anında öğrenir ve kalıcı olarak engeller.',
+                'Pick any ad on the page to hide it; the shield learns at once and blocks it for good.',
+              )}
+            </p>
             <button
               type="button"
-              className="btn-brain-reset"
-              title={L(
-                'AX-Brain modelini sıfırla (gizleme kuralların silinmez)',
-                'Reset the AX-Brain model (your hiding rules stay)',
-              )}
+              className="btn-picker"
+              disabled={!active || site === null || tab?.id === undefined}
               onClick={() => {
-                if (!confirm(L('AX-Brain modeli sıfırlansın mı?', 'Reset the AX-Brain model?')))
-                  return;
-                void send('brain/reset', {})
-                  .then(() => setResetDone(true))
-                  .catch((e: unknown) => setError(String(e)));
-              }}
-            >
-              {resetDone ? L('Sıfırlandı', 'Reset') : L('Sıfırla', 'Reset')}
-            </button>
-          </div>
-          {report?.brain && tab?.id !== undefined && (
-            <Brain
-              brain={report.brain}
-              tabId={tab.id}
-              onPause={() => {
-                if (tab.id === undefined) return;
-                void send('brain/pause', { tabId: tab.id })
+                if (tab?.id === undefined) return;
+                void send('picker/start', { tabId: tab.id })
                   .then(() => window.close())
                   .catch((e: unknown) => setError(String(e)));
               }}
-            />
-          )}
-          {hidden.length > 0 && (
-            <details>
-              <summary>
-                {L(
-                  `Bu sitede gizlediklerim (${hidden.length})`,
-                  `What I hid here (${hidden.length})`,
+            >
+              <Icon name="target" />
+              <span>{L('Reklamı Seç ve Öğret', 'Pick an Ad and Teach')}</span>
+            </button>
+            <div className="ax-brain-stats-row">
+              <span className="ax-brain-stats">
+                {L('Öğrenilen', 'Learned')}: {learned} {L('kural', 'rules')} • {threats ?? 0}{' '}
+                {L('tehdit engellendi', 'threats blocked')}
+              </span>
+              <button
+                type="button"
+                className="btn-brain-reset"
+                title={L(
+                  'AX-Brain modelini sıfırla (gizleme kuralların silinmez)',
+                  'Reset the AX-Brain model (your hiding rules stay)',
                 )}
-              </summary>
-              <ul className="hosts">
-                {hidden.map((line) => (
-                  <li key={line}>
-                    <span>{line.slice(line.indexOf('##') + 2)}</span>
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() =>
-                        void run(async () => {
-                          setSettings(await send('rules/removeLine', { line }));
-                        })
-                      }
-                    >
-                      {L('Geri al', 'Undo')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      </section>
+                onClick={() => {
+                  if (!confirm(L('AX-Brain modeli sıfırlansın mı?', 'Reset the AX-Brain model?')))
+                    return;
+                  void send('brain/reset', {})
+                    .then(() => setResetDone(true))
+                    .catch((e: unknown) => setError(String(e)));
+                }}
+              >
+                {resetDone ? L('Sıfırlandı', 'Reset') : L('Sıfırla', 'Reset')}
+              </button>
+            </div>
+            {report?.brain && tab?.id !== undefined && (
+              <Brain
+                brain={report.brain}
+                tabId={tab.id}
+                onPause={() => {
+                  if (tab.id === undefined) return;
+                  void send('brain/pause', { tabId: tab.id })
+                    .then(() => window.close())
+                    .catch((e: unknown) => setError(String(e)));
+                }}
+              />
+            )}
+            {hidden.length > 0 && (
+              <details>
+                <summary>
+                  {L(
+                    `Bu sitede gizlediklerim (${hidden.length})`,
+                    `What I hid here (${hidden.length})`,
+                  )}
+                </summary>
+                <ul className="hosts">
+                  {hidden.map((line) => (
+                    <li key={line}>
+                      <span>{line.slice(line.indexOf('##') + 2)}</span>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() =>
+                          void run(async () => {
+                            setSettings(await send('rules/removeLine', { line }));
+                          })
+                        }
+                      >
+                        {L('Geri al', 'Undo')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        </section>
+      )}
 
-      {lists && (
+      {lists && card('lists') && (
         <CustomLists
           lists={lists}
           onChange={(next) => void next.then(setLists).catch((e: unknown) => setError(String(e)))}
         />
       )}
 
-      {modules.length > 0 && (
+      {modules.length > 0 && card('modules') && (
         <section className="modules-section">
           <div className="section-title">{L('Koruma modülleri', 'Protection modules')}</div>
           {modules.map((m) => (
@@ -1025,28 +1180,10 @@ function Popup() {
         </section>
       )}
 
-      {canFix && settings && fixing && (
-        <section className="card">
-          <Fix
-            site={site}
-            original={{ ...defaultProfile(settings), ...settings.siteProfiles[site] }}
-            run={run}
-            onReport={(fixedBy) =>
-              void copyReport(fixedBy)
-                .then(() =>
-                  chrome.tabs.create({ url: 'https://github.com/Axthrowa/AX-Privacy/issues/new' }),
-                )
-                .catch((e: unknown) => setError(String(e)))
-            }
-            onClose={() => setFixing(false)}
-          />
-        </section>
-      )}
-
-      {report && (
+      {report && !compact && (
         <details className="card report-card">
           <summary>{L('Sayfa raporu ve sorun giderme', 'Page report and troubleshooting')}</summary>
-          <Report report={report} matched={matched} />
+          <Report report={report} />
           {settings?.matrix.on && site !== null && (
             <MatrixCells
               settings={settings}
@@ -1067,13 +1204,6 @@ function Popup() {
             <div className="action-row">
               <button type="button" className="btn-ghost" onClick={() => setFixing(true)}>
                 {L('Bu sitede sorun var', 'Something is broken')}
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void run(() => send('site/pauseBriefly', { site }))}
-              >
-                {L('30 dk duraklat', 'Pause 30 min')}
               </button>
             </div>
           )}

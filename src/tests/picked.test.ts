@@ -32,12 +32,16 @@ describe('problem report', () => {
       customRules: 2,
       userLists: 0,
       matched: null,
+      blocked: 4,
+      windows: ['id.example', ''],
       privacyProfile: 'Dengeli',
       fixedBy: 'reklam engelleme',
     });
     expect(text).toContain('Site: site.example');
     expect(text).toContain('Koruma: açık');
     expect(text).toContain('Sihirbaz sonucu: reklam engelleme');
+    expect(text).toContain('Bu sayfada engellenen: 4');
+    expect(text).toContain('Engellenen pencere: id.example, adressiz');
     expect(text).not.toContain('http');
   });
 });

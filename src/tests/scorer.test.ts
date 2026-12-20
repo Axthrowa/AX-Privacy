@@ -14,6 +14,11 @@ interface MockOpts {
   inside?: string[];
   inputs?: number;
   attrs?: Record<string, string>;
+  /** Texts of the buttons inside. */
+  buttons?: string[];
+  /** The dialog around it. */
+  dialog?: Element;
+  href?: string;
 }
 
 function el(o: MockOpts): Element {
@@ -30,13 +35,23 @@ function el(o: MockOpts): Element {
     children: [],
     shadowRoot: null,
     getRootNode: () => ({}),
-    closest: (sel: string) => ((o.inside ?? []).some((k) => sel.includes(k)) ? {} : null),
+    href: o.href,
+    closest: (sel: string) =>
+      sel.includes('dialog')
+        ? (o.dialog ?? null)
+        : (o.inside ?? []).some((k) => sel.includes(k))
+          ? {}
+          : null,
     querySelector: (sel: string) =>
       (o.contains ?? []).some((k) => sel.includes(k))
         ? { getAttribute: () => null, getBoundingClientRect: () => ({ width: 0, height: 0 }) }
         : null,
     querySelectorAll: (sel: string) =>
-      sel === 'a[href]' ? links : new Array(sel.includes('input') ? (o.inputs ?? 0) : 0),
+      sel === 'a[href]'
+        ? links
+        : sel.startsWith('button')
+          ? (o.buttons ?? []).map((textContent) => ({ textContent, getAttribute: () => null }))
+          : new Array(sel.includes('input') ? (o.inputs ?? 0) : 0),
   } as unknown as Element;
 }
 
@@ -62,6 +77,59 @@ const base = (extra: Partial<ScoreContext> = {}): ScoreContext => ({
   computedStyle: style({}),
   rect: rect(100, 100, 600, 400),
   ...extra,
+});
+
+describe('scoreElement: sign-in boxes stay', () => {
+  // Fixed, on top, with a bait word and a button: hidden unless it is about signing in.
+  const layer = base({ computedStyle: style({ position: 'fixed', zIndex: '99999' }) });
+  const bait = { text: 'Devam etmek için dokunun', contains: ['button'] };
+  const hides = (o: MockOpts, ctx = layer) => scoreElement(el({ ...bait, ...o }), ctx).shouldHide;
+
+  it('keeps a box with only "continue with Google" or sign-in buttons', () => {
+    expect(hides({ buttons: ['Kapat'] })).toBe(true);
+    for (const label of [
+      'Google ile devam et',
+      'Continue with Apple',
+      'Giriş Yap',
+      'GİRİŞ',
+      'Log in',
+    ])
+      expect(hides({ buttons: ['×', label] }), label).toBe(false);
+    const oauth = 'https://accounts.google.com/o/oauth2/auth?client_id=1';
+    expect(hides({ buttons: ['Giriş yap'], links: [oauth] })).toBe(false);
+  });
+
+  it('keeps a box asking for a phone number or a one-time code', () => {
+    expect(hides({ contains: ['button', 'input[type="tel"]'] })).toBe(false);
+    expect(hides({ contains: ['button', 'one-time-code'] })).toBe(false);
+  });
+
+  it('keeps a box holding a sign-in provider frame', () => {
+    expect(hides({ contains: ['button', 'accounts.google.com/gsi'] })).toBe(false);
+  });
+
+  it('keeps the parts of a sign-in dialog, such as its QR code', () => {
+    const dialog = el({ buttons: ['Telefonla giriş yap'] });
+    expect(hides({ dialog })).toBe(false);
+    expect(hides({ dialog: el({ buttons: ['Tamam'] }) })).toBe(true);
+  });
+
+  it('keeps a lone sign-in button the size of an ad', () => {
+    const ctx = base({ rect: rect(100, 100, 320, 50) });
+    const href = 'https://id.other.net/oauth2/authorize?client_id=1';
+    const link = { tag: 'a', href, links: [href], text: 'Google ile devam et' };
+    expect(scoreElement(el(link), ctx).shouldHide).toBe(false);
+  });
+
+  it('still hides betting ads that say sign in, and "continue" baits', () => {
+    expect(hides({ buttons: ['Giriş yap'], links: ['https://bet.other.net/'] })).toBe(true);
+    expect(hides({ buttons: ['Giriş yap'], links: ['https://news.example.com/x?clickid=1'] })).toBe(
+      true,
+    );
+    expect(hides({ buttons: ['Giriş yap'], className: 'ad-banner' })).toBe(true);
+    for (const label of ['Güncel giriş', 'Üye ol', 'Reklam ile devam et', 'Continue with ads'])
+      expect(hides({ buttons: [label] }), label).toBe(true);
+  });
 });
 
 describe('scoreElement: ads are hidden', () => {

@@ -1,13 +1,6 @@
-/**
- * Request listeners (detailed reports, AX-Brain tracker learning, the filter log) need
- * `webRequest`, which is optional: asked for only when the user turns one of them on. The filter
- * log also reads which rule matched (`declarativeNetRequestFeedback`).
- */
-export const REQUEST_PERMISSIONS: chrome.permissions.Permissions = {
-  permissions: ['webRequest'],
-};
+/** The filter log reads which rule matched; asked for only when the user opens it. */
 export const LOG_PERMISSIONS: chrome.permissions.Permissions = {
-  permissions: ['webRequest', 'declarativeNetRequestFeedback'],
+  permissions: ['declarativeNetRequestFeedback'],
 };
 
 export const hasPermissions = (p: chrome.permissions.Permissions): Promise<boolean> =>

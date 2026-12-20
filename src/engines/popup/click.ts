@@ -1,3 +1,5 @@
+import { hostMatches } from '../../shared/site.ts';
+import { PROTECTED_HOSTS } from '../core/protected-hosts.ts';
 import { isPopunderUrl } from './signatures.ts';
 
 /** As long as a click lets a page open a window (Chromium's transient activation): ads wait it out. */
@@ -70,7 +72,83 @@ const TRUSTED_DESTINATIONS = new Set([
   'yahoo.com',
   'okta.com',
   'auth0.com',
+  'steampowered.com',
+  'steamcommunity.com',
+  'epicgames.com',
+  'spotify.com',
+  'yandex.com',
+  'yandex.com.tr',
+  'vk.com',
+  'line.me',
+  'onelogin.com',
+  'amazoncognito.com',
+  'b2clogin.com',
 ]);
+
+export function isTrustedDestination(url: string): boolean {
+  const site = baseDomain(url);
+  if (site === null) return false;
+  if (TRUSTED_DESTINATIONS.has(site)) return true;
+  const host = new URL(url).hostname;
+  return PROTECTED_HOSTS.some((h) => hostMatches(host, h));
+}
+
+/** Where sign-in SDKs are served from, next to the sign-in sites themselves. */
+const SIGN_IN_SDK_SITES = new Set(['gstatic.com', 'facebook.net', 'msauth.net', 'msftauth.net']);
+
+const SIGN_IN_PATH = /\/(?:oauth2?|authorize|saml2?|sso|openid|openid-connect|__\/auth)(?:[/.]|$)/i;
+/** Also what an ad landing may be called, so only a click on a control makes it count. */
+const ENTRY_PATH = /\/(?:log-?in|sign-?in|logon|giris|checkout|3ds\w*|threeds\w*|acs)(?:[/.]|$)/i;
+
+/** An address only a sign-in flow uses: OAuth, OpenID, SAML. */
+export function isSignInUrl(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  const q = u.searchParams;
+  return (
+    SIGN_IN_PATH.test(u.pathname) ||
+    q.has('SAMLRequest') ||
+    (q.has('client_id') && (q.has('redirect_uri') || q.has('response_type')))
+  );
+}
+
+/** Longer than this is text that mentions signing in, not a button. */
+const MAX_LABEL = 60;
+const SIGN_IN_LABEL =
+  /(?<!\p{L})(?:giriş|oturum aç|üye ol|kayit ol|ile (?:devam|bağlan)|öde|ödeme|satin al|paylaş|log ?in|sign ?(?:in|up|on)|continue with|connect with|register|pay|checkout|share)(?!\p{L})/u;
+
+/** Signing in and nothing else: ads say "register" and "continue" as well. */
+const ACCOUNT_LABEL =
+  /^giriş$|(?<!\p{L})(?:giriş yap\p{L}*|oturum aç\p{L}*|log ?in|sign ?in|(?:continue|connect) with (?:google|apple|facebook|microsoft|x|github|linkedin|e-?mail|phone)|(?:google|apple|facebook|microsoft|x|github|linkedin|e-?posta|telefon)(?: hesabi)? ile)(?!\p{L})/u;
+
+/** Lower-casing leaves Turkish İ as "i" plus a dot above, and I/ı differ by language. */
+function plainLabel(label: string): string | null {
+  const text = label
+    .toLowerCase()
+    .replace(/\u0307/g, '')
+    .replace(/ı/g, 'i')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length <= MAX_LABEL ? text : null;
+}
+
+/** A button that asks for a window of its own: sign in, pay, share. */
+export function isSignInLabel(label: string): boolean {
+  return SIGN_IN_LABEL.test(plainLabel(label) ?? '');
+}
+
+/** A button that only signs in. */
+export function isAccountLabel(label: string): boolean {
+  return ACCOUNT_LABEL.test(plainLabel(label) ?? '');
+}
+
+/** How much proof a block needs; `strict` is the behavior before 5.9. */
+export type PopupMode = 'relaxed' | 'balanced' | 'strict';
 
 /** Script URLs on a call stack, nearest first. Stack formats differ, URLs in them do not. */
 export function callersOf(stack: string | undefined): string[] {
@@ -82,6 +160,10 @@ export interface ClickContext {
   onControl: boolean;
   /** Scripts on the stack of the call opening the window. */
   callers: readonly string[];
+  /** Text of what was clicked. */
+  label?: string;
+  /** Stylesheets of the page: whoever serves those also serves the page's own code. */
+  styleHosts?: readonly string[];
 }
 
 /** A link whose only job is to run a script: `#`, `javascript:`. It says nothing about the target. */
@@ -93,7 +175,12 @@ export function isScriptLink(pageUrl: string, href: string): boolean {
 }
 
 /** A script from another site, with no part of the page's own code in the call. */
-function foreignCaller(pageUrl: string, destUrl: string, callers: readonly string[]): boolean {
+function foreignCaller(
+  pageUrl: string,
+  destUrl: string,
+  callers: readonly string[],
+  own: ReadonlySet<string | null>,
+): boolean {
   if (callers.length === 0) return false;
   const page = baseDomain(pageUrl);
   const name = page?.split('.')[0] ?? '';
@@ -102,7 +189,7 @@ function foreignCaller(pageUrl: string, destUrl: string, callers: readonly strin
     const site = baseDomain(c);
     // A site's own asset host usually carries its name: reddit.com, redditstatic.com.
     if (site === page || (name.length >= 4 && site?.includes(name))) return false;
-    return site !== dest;
+    return site !== dest && !own.has(site);
   });
 }
 
@@ -122,6 +209,7 @@ function sameDestination(want: string, got: string): boolean {
  * A full-page third-party overlay is an ad even when the opened URL matches that overlay.
  * Without a link to compare, sign-in and share buttons must keep working, while ad scripts that hook
  * every click must not: the difference is what was clicked and whose code asked for the window.
+ * Signs of a sign-in or payment window (address, button text, SDK) lift the block.
  */
 export function shouldBlockOpen(
   pageUrl: string,
@@ -129,6 +217,7 @@ export function shouldBlockOpen(
   clickedHref: string | null,
   overlay: boolean,
   click: ClickContext = { onControl: false, callers: [] },
+  mode: PopupMode = 'balanced',
 ): boolean {
   const got = resolved(pageUrl, destUrl || 'about:blank');
   if (got && isPopunderUrl(got)) return true;
@@ -145,14 +234,22 @@ export function shouldBlockOpen(
   }
   if (!isForeignPopup(pageUrl, destUrl)) return false;
   if (overlay) return true;
+  if (mode === 'relaxed') return false;
+  if (mode === 'balanced') {
+    if (isSignInLabel(click.label ?? '')) return false;
+    if (got && (click.onControl || clickedHref) && isSignInUrl(got)) return false;
+    if (got && click.onControl && ENTRY_PATH.test(new URL(got).pathname)) return false;
+  }
   if (clickedHref) {
     const want = resolved(pageUrl, clickedHref);
     return want === null || got === null || !sameDestination(want, got);
   }
-  const dest = got ? baseDomain(got) : null;
-  if (dest && TRUSTED_DESTINATIONS.has(dest)) return false;
+  if (got && isTrustedDestination(got)) return false;
   if (!click.onControl) return true;
-  return foreignCaller(pageUrl, got ?? destUrl, click.callers);
+  const own = new Set<string | null>(
+    mode === 'strict' ? [] : [...SIGN_IN_SDK_SITES, ...(click.styleHosts ?? []).map(baseDomain)],
+  );
+  return foreignCaller(pageUrl, got ?? destUrl, click.callers, own);
 }
 
 /**
@@ -197,6 +294,6 @@ export function isLinkHijack(
 ): boolean {
   if (!clickedHref || isForeignPopup(pageUrl, clickedHref)) return false;
   if (!isTabUnderRedirect(pageUrl, destUrl, clickedHref)) return false;
-  const dest = baseDomain(resolved(pageUrl, destUrl) ?? '');
-  return !(dest && TRUSTED_DESTINATIONS.has(dest));
+  const dest = resolved(pageUrl, destUrl) ?? '';
+  return !isTrustedDestination(dest) && !isSignInUrl(dest);
 }

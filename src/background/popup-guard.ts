@@ -11,7 +11,11 @@ const USER_OPEN_MS = 3_000;
 /** The content script's report can arrive just after the tab is created. */
 const USER_OPEN_GRACE_MS = 300;
 
+/** `opener`: the tab that opened the window, when one was closed. */
+type OnPopup = (url: string, incognito: boolean, opener?: number) => void;
+
 interface Pending {
+  opener: number;
   openerUrl: string;
   until: number;
   /** Resolves to true if the user explicitly opened this tab from a link. */
@@ -30,6 +34,17 @@ export function noteUserOpen(tabId: number, url: string): void {
   for (const [id, opens] of userOpens) {
     if (opens.every((o) => o.until <= now)) userOpens.delete(id);
   }
+}
+
+const OPENS_KEY = 'popupOpens';
+
+/** Kept in memory only (session storage): the sites are gone when the browser closes. */
+export async function countPopupOpen(site: string): Promise<number> {
+  const stored = await chrome.storage.session.get(OPENS_KEY);
+  const opens = (stored[OPENS_KEY] ?? {}) as Record<string, number>;
+  const count = (opens[site] ?? 0) + 1;
+  await chrome.storage.session.set({ [OPENS_KEY]: { ...opens, [site]: count } });
+  return count;
 }
 
 function openedByUser(sourceTabId: number, url: string): boolean {
@@ -54,7 +69,7 @@ async function check(
   load: () => Promise<Settings>,
   tabId: number,
   url: string,
-  onPopup?: (url: string, incognito: boolean) => void,
+  onPopup?: OnPopup,
 ): Promise<void> {
   const p = pending.get(tabId);
   if (!p) return;
@@ -70,17 +85,14 @@ async function check(
   pending.delete(tabId);
   const incognito = await isPrivateTab(tabId);
   await chrome.tabs.remove(tabId).catch(() => undefined);
-  onPopup?.(url, incognito);
+  onPopup?.(url, incognito, p.opener);
 }
 
 /**
  * Closes new tabs whose URL matches a `$popup` filter, judged against the opener frame's URL.
  * Tabs the user opened on purpose (middle/ctrl-click, "open in new tab") are never closed.
  */
-export function installPopupGuard(
-  load: () => Promise<Settings>,
-  onPopup?: (url: string, incognito: boolean) => void,
-): void {
+export function installPopupGuard(load: () => Promise<Settings>, onPopup?: OnPopup): void {
   const onNav = (d: { tabId: number; frameId: number; url: string }) => {
     if (d.frameId === 0) void check(load, d.tabId, d.url, onPopup);
   };
@@ -89,10 +101,11 @@ export function installPopupGuard(
     if (d.frameId !== 0 || !d.error.includes('BLOCKED_BY_CLIENT')) return;
     void (async () => {
       if (!(await isPagePopup(d.tabId))) return;
+      const opener = pending.get(d.tabId)?.opener;
       pending.delete(d.tabId);
       const incognito = await isPrivateTab(d.tabId);
       await chrome.tabs.remove(d.tabId).catch(() => undefined);
-      onPopup?.(d.url, incognito);
+      onPopup?.(d.url, incognito, opener);
     })();
   };
   // Navigation events fire for every page; they are watched only while a new tab is in question.
@@ -123,7 +136,12 @@ export function installPopupGuard(
         .getFrame({ tabId: d.sourceTabId, frameId: d.sourceFrameId })
         .catch(() => null);
       if (!frame?.url) return;
-      pending.set(d.tabId, { openerUrl: frame.url, until: Date.now() + WINDOW_MS, byUser });
+      pending.set(d.tabId, {
+        opener: d.sourceTabId,
+        openerUrl: frame.url,
+        until: Date.now() + WINDOW_MS,
+        byUser,
+      });
       await check(load, d.tabId, d.url, onPopup);
     })();
   });
@@ -136,10 +154,7 @@ const lastPage = new Map<number, string>();
  * Pop-under scripts also turn the current tab into the ad with a script redirect. When a page
  * redirects its own tab cross-site to a `$popup` match or a pop-under URL, the tab goes back.
  */
-function installRedirectGuard(
-  load: () => Promise<Settings>,
-  onPopup?: (url: string, incognito: boolean) => void,
-): void {
+function installRedirectGuard(load: () => Promise<Settings>, onPopup?: OnPopup): void {
   chrome.webNavigation.onCommitted.addListener(
     (d) => {
       if (d.frameId !== 0) return;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { L } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import type {
@@ -11,47 +11,28 @@ import type {
 import { isValidSite } from '../shared/site.ts';
 import { siteProfile } from '../engines/core/control.ts';
 import { About } from './About.tsx';
+import { Appearance } from './Appearance.tsx';
 import { Brain } from './Brain.tsx';
 import { detectBrave } from './brave.ts';
 import { Icon } from './Icon.tsx';
 import { Lists } from './Lists.tsx';
 import { Log } from './Log.tsx';
+import { applyLook, resolveTheme } from './look.ts';
 import { Matrix } from './Matrix.tsx';
 import { RuleEditor } from './RuleEditor.tsx';
 import { mount } from './mount.tsx';
+import { Nav } from './Nav.tsx';
 import { Overview } from './Overview.tsx';
+import { Popups } from './Popups.tsx';
 import { Privacy } from './Privacy.tsx';
 import { Toggle } from './Toggle.tsx';
 import { Video } from './Video.tsx';
 import { Welcome } from './Welcome.tsx';
 
-const NAV = [
-  ['overview', L('Özet', 'Overview')],
-  ['ads', L('Reklam', 'Ads')],
-  ['brain', 'AX-Brain'],
-  ['privacy', L('Gizlilik', 'Privacy')],
-  ['tracking', L('İzleme', 'Tracking')],
-  ['fingerprint', L('Parmak izi', 'Fingerprint')],
-  ['security', L('Güvenlik', 'Security')],
-  ['scam', L('Dolandırıcılık', 'Scams')],
-  ['video', 'Video'],
-  ['cookies', L('Çerez', 'Cookies')],
-  ['lists', L('Listeler', 'Lists')],
-  ['sites', L('Siteler', 'Sites')],
-  ['advanced', L('Gelişmiş', 'Advanced')],
-  ['log', L('Filtre günlüğü', 'Filter log')],
-  ['statistics', L('İstatistik', 'Statistics')],
-  ['about', L('Hakkında', 'About')],
-] as const;
-
 const INVALID_SITE = L(
   'Geçerli bir alan adı veya IP girin (ör. example.com)',
   'Enter a valid domain or IP (e.g. example.com)',
 );
-
-function applyTheme(theme: Settings['theme']) {
-  document.documentElement.dataset.theme = theme;
-}
 
 function useHash(fallback = 'overview') {
   const [page, setPage] = useState(() => location.hash.replace(/^#/, '') || fallback);
@@ -73,11 +54,14 @@ function Dashboard() {
   const [stats, setStats] = useState<StatsView | null>(null);
   const [range, setRange] = useState<7 | 30>(7);
   const [siteDraft, setSiteDraft] = useState('');
+  /** Setting picked in the search: shown once its page is drawn. */
+  const [find, setFind] = useState<{ label: string } | null>(null);
+  const found = useRef<typeof find>(null);
 
   const refresh = useCallback(async () => {
     const s = await send('settings/get', {});
     setSettings(s);
-    applyTheme(s.theme);
+    applyLook(s);
     return s;
   }, []);
 
@@ -102,12 +86,28 @@ function Dashboard() {
     return () => chrome.storage.onChanged.removeListener(onChanged);
   }, [refresh, loadStats, range]);
 
+  useEffect(() => {
+    if (find === null || found.current === find) return;
+    const el = [...document.querySelectorAll('main span, main h2, main h3')].find(
+      (e) => e.textContent.trim() === find.label,
+    );
+    if (!el) return;
+    found.current = find;
+    el.scrollIntoView({ block: 'center' });
+    el.closest('label')?.querySelector<HTMLElement>('button, select, input')?.focus({
+      preventScroll: true,
+    });
+    el.classList.add('found');
+    setTimeout(() => el.classList.remove('found'), 2000);
+  }, [find, page, lists, settings]);
+
   const guard = async (action: () => Promise<unknown>) => {
     setError(null);
     await action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
 
   if (!settings) return error ? <p className="error">{error}</p> : null;
+  const theme = resolveTheme(settings.theme);
   const show = (id: string) => page === id;
   const overview = stats && (
     <Overview
@@ -138,21 +138,13 @@ function Dashboard() {
           type="button"
           className="secondary"
           onClick={() =>
-            void guard(() =>
-              send('theme/set', { theme: settings.theme === 'dark' ? 'light' : 'dark' }),
-            )
+            void guard(() => send('theme/set', { theme: theme === 'dark' ? 'light' : 'dark' }))
           }
         >
-          {settings.theme === 'dark' ? L('Açık tema', 'Light theme') : L('Koyu tema', 'Dark theme')}
+          {theme === 'dark' ? L('Açık tema', 'Light theme') : L('Koyu tema', 'Dark theme')}
         </button>
       </header>
-      <nav aria-label={L('Sayfalar', 'Pages')}>
-        {NAV.map(([id, label]) => (
-          <a key={id} href={`#${id}`} aria-current={page === id ? 'page' : undefined}>
-            {label}
-          </a>
-        ))}
-      </nav>
+      <Nav page={page} onFind={(label) => setFind({ label })} />
       <main>
         {error && <p className="error">{error}</p>}
 
@@ -187,6 +179,8 @@ function Dashboard() {
             />
           </>
         )}
+        {show('popups') && <Popups settings={settings} guard={guard} />}
+        {show('appearance') && <Appearance settings={settings} guard={guard} />}
         {show('brain') && <Brain settings={settings} guard={guard} />}
         {show('welcome') && <Welcome settings={settings} guard={guard} />}
         {show('privacy') && <Privacy settings={settings} guard={guard} />}

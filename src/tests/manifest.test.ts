@@ -17,6 +17,8 @@ describe('manifest', () => {
       'alarms',
       // Opt-in: clear cookies and storage of sites with no open tab (background/site-data.ts).
       'browsingData',
+      // "Hide an element", "Pause on this site" and the like on right-click.
+      'contextMenus',
       'declarativeNetRequest',
       // AX-Brain layer 3: the Prompt API exists in documents only (background/nano.ts).
       'offscreen',
@@ -26,9 +28,11 @@ describe('manifest', () => {
       'scripting',
       'tabs',
       'webNavigation',
+      // The number on the icon (background/block-count.ts); reads only, blocks nothing.
+      'webRequest',
     ]);
-    // Asked for only when the user turns on detailed reports, tracker learning or the filter log.
-    expect(manifest.optional_permissions).toEqual(['webRequest', 'declarativeNetRequestFeedback']);
+    // Asked for only when the user opens the filter log.
+    expect(manifest.optional_permissions).toEqual(['declarativeNetRequestFeedback']);
     expect(manifest.host_permissions).toEqual(['http://*/*', 'https://*/*']);
     expect(manifest.externally_connectable).toBeUndefined();
     expect(manifest.content_security_policy.extension_pages).toContain("script-src 'self'");

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   callersOf,
+  isAccountLabel,
   isLinkHijack,
   isScriptLink,
+  isSignInLabel,
+  isSignInUrl,
   isTabUnder,
   isTabUnderRedirect,
   shouldBlockOpen,
@@ -111,6 +114,71 @@ describe('shouldBlockOpen', () => {
     ).toBe(true);
   });
 
+  const sdk = 'https://cdn.unknown-sdk.example/sdk.js';
+  const idp = 'https://id.unknown-idp.example';
+
+  it('opens a sign-in address even when an unknown SDK asks for it', () => {
+    for (const dest of [
+      `${idp}/oauth2/v2.0/authorize?client_id=1&redirect_uri=x`,
+      `${idp}/start?SAMLRequest=abc`,
+      'https://shop-1.firebaseapp.com/__/auth/handler?authType=signInViaPopup',
+      'https://store.steampowered.com/openid/login',
+    ]) {
+      expect(shouldBlockOpen(page, dest, null, false, button(sdk)), dest).toBe(false);
+      // The page's own /login link that a script turns into a window.
+      expect(shouldBlockOpen(page, dest, 'https://netprime.me/login', false), dest).toBe(false);
+    }
+  });
+
+  it('takes a bare /login or /checkout address only from a click on a control', () => {
+    expect(shouldBlockOpen(page, `${idp}/login`, null, false, button(sdk))).toBe(false);
+    expect(shouldBlockOpen(page, `${idp}/login`, null, false)).toBe(true);
+  });
+
+  it('opens a blank or unknown window from a button that says sign in, pay or share', () => {
+    const labelled = (label: string) => ({ ...button(sdk), label });
+    for (const dest of ['', 'about:blank', `${idp}/x`]) {
+      expect(shouldBlockOpen(page, dest, null, false, labelled('GİRİŞ YAP')), dest).toBe(false);
+      expect(shouldBlockOpen(page, dest, null, false, labelled('Play now')), dest).toBe(true);
+    }
+  });
+
+  it('opens a blank window for a known sign-in SDK', () => {
+    expect(
+      shouldBlockOpen(page, '', null, false, button('https://www.gstatic.com/firebasejs/a.js')),
+    ).toBe(false);
+  });
+
+  it('counts a host that serves the page its stylesheets as the site own code', () => {
+    const own = { ...button('https://cdn.dsm.example/app.js') };
+    expect(shouldBlockOpen(page, `${idp}/x`, null, false, own)).toBe(true);
+    expect(
+      shouldBlockOpen(page, `${idp}/x`, null, false, {
+        ...own,
+        styleHosts: ['https://static.dsm.example/main.css'],
+      }),
+    ).toBe(false);
+  });
+
+  it('never lets sign-in signs excuse a pop-under address or a page-wide overlay', () => {
+    const click = { ...button(sdk), label: 'Giriş yap' };
+    expect(shouldBlockOpen(page, 'https://a.example/afu.php?client_id=1', null, false, click)).toBe(
+      true,
+    );
+    const dest = `${idp}/oauth/authorize?client_id=1&redirect_uri=x`;
+    expect(shouldBlockOpen(page, dest, dest, true, click)).toBe(true);
+  });
+
+  it('strict mode ignores the softer signs, relaxed mode blocks only clear ads', () => {
+    const click = { ...button(sdk), label: 'Giriş yap' };
+    expect(shouldBlockOpen(page, `${idp}/x`, null, false, click, 'strict')).toBe(true);
+    expect(shouldBlockOpen(page, `${idp}/x`, null, false, undefined, 'relaxed')).toBe(false);
+    expect(shouldBlockOpen(page, 'https://a.example/afu.php', null, false, click, 'relaxed')).toBe(
+      true,
+    );
+    expect(shouldBlockOpen(page, page, null, false, undefined, 'relaxed')).toBe(true);
+  });
+
   it('reads script URLs off a stack and spots links that only run a script', () => {
     expect(
       callersOf(
@@ -120,6 +188,54 @@ describe('shouldBlockOpen', () => {
     expect(isScriptLink(page, '#')).toBe(true);
     expect(isScriptLink(page, 'javascript:void(0)')).toBe(true);
     expect(isScriptLink(page, 'https://netprime.me/title')).toBe(false);
+  });
+});
+
+describe('sign-in signs', () => {
+  it('reads labels in both languages, whatever the case', () => {
+    for (const t of [
+      'Giriş Yap',
+      'GİRİŞ',
+      'OTURUM AÇ',
+      'Kayıt ol',
+      'KAYIT OL',
+      'SIGN IN',
+      'Log in',
+    ])
+      expect(isSignInLabel(t), t).toBe(true);
+    for (const t of [
+      'Google ile devam et',
+      'Continue with Apple',
+      'Ödeme yap',
+      'Paylaş',
+      'Pay now',
+    ])
+      expect(isSignInLabel(t), t).toBe(true);
+    for (const t of ['', 'Play', 'Download', 'İndir', 'Hemen izle', 'Dugme', 'Display'])
+      expect(isSignInLabel(t), t).toBe(false);
+    // A paragraph that mentions signing in is not a button.
+    expect(isSignInLabel(`giriş yap ${'x'.repeat(80)}`)).toBe(false);
+  });
+
+  it('tells signing in from registering, paying and sharing', () => {
+    for (const t of [
+      'Giriş',
+      'GİRİŞ YAPIN',
+      'Google ile devam et',
+      'Telefonla giriş yap',
+      'Log in',
+    ])
+      expect(isAccountLabel(t), t).toBe(true);
+    for (const t of ['Üye ol', 'Güncel giriş', 'Öde', 'Share', 'Continue with ads', 'Devam et', ''])
+      expect(isAccountLabel(t), t).toBe(false);
+  });
+
+  it('tells sign-in addresses from ad landings', () => {
+    expect(isSignInUrl('https://id.example/connect/authorize?client_id=1')).toBe(true);
+    expect(isSignInUrl('https://ads.example/landing?client_id=1')).toBe(false);
+    expect(isSignInUrl('https://ads.example/authorship')).toBe(false);
+    expect(isSignInUrl('https://ads.example/c?u=/oauth/authorize')).toBe(false);
+    expect(isSignInUrl('about:blank')).toBe(false);
   });
 });
 
@@ -159,5 +275,6 @@ describe('isLinkHijack', () => {
     expect(isLinkHijack(page, 'https://ads.example.cn/', 'https://news.example/a')).toBe(false);
     expect(isLinkHijack(page, 'https://accounts.google.com/o/oauth2', next)).toBe(false);
     expect(isLinkHijack(page, 'https://ads.example.cn/', null)).toBe(false);
+    expect(isLinkHijack(page, 'https://id.example/oauth2/authorize?client_id=1', next)).toBe(false);
   });
 });

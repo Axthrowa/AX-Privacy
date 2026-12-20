@@ -33,7 +33,6 @@ import { rootDomain } from '../engines/brain/root-domain.ts';
 import { isValidListUrl } from '../storage/settings.ts';
 
 export const MAX_USER_LISTS = 20;
-export const BRIEF_PAUSE_MS = 30 * 60_000;
 
 export interface SenderContext {
   kind: SenderKind;
@@ -108,6 +107,9 @@ export interface RouterDeps {
   cosmeticStart(s: Settings, ctx: SenderContext, generic: boolean): Promise<ExtendedRule[]>;
   cosmeticDom(s: Settings, ctx: SenderContext, features: DomFeatures): Promise<ExtendedRule[]>;
   noteUserOpen(tabId: number, url: string): void;
+  /** How many blocked windows of this site the user has opened since the browser started. */
+  countPopupOpen(site: string): Promise<number>;
+  popupBlocked(tabId: number, url: string, host: string): Promise<void>;
   tabReport(tabId: number): Promise<TabReport>;
   consent(msg: ConsentMessage, ctx: { tabId: number }): Promise<unknown>;
   proceed(url: string): Promise<void>;
@@ -152,6 +154,11 @@ export function createRouter(deps: RouterDeps) {
       if (effect === 'filters' || effect === 'all') await deps.applyFilters(next);
       return next;
     });
+  const allowPopups = (site: string, allowed: boolean) =>
+    update((s) => {
+      const others = s.popupAllow.filter((x) => x !== site);
+      return { ...s, popupAllow: allowed ? [...others, site].sort() : others };
+    }, 'control');
   const view = async (s?: Settings) => deps.listsView(s ?? (await deps.load()));
 
   return async function route(msg: Message, ctx: SenderContext): Promise<unknown> {
@@ -188,7 +195,7 @@ export function createRouter(deps: RouterDeps) {
           'control',
         );
       case 'site/pauseBriefly': {
-        const until = Date.now() + BRIEF_PAUSE_MS;
+        const until = Date.now() + msg.minutes * 60_000;
         const next = await update(
           (s) => ({
             ...s,
@@ -371,6 +378,28 @@ export function createRouter(deps: RouterDeps) {
       case 'popup/userOpen':
         if (ctx.tabId !== undefined) deps.noteUserOpen(ctx.tabId, msg.url);
         return null;
+      case 'popup/blocked':
+        if (ctx.tabId !== undefined)
+          await deps.popupBlocked(ctx.tabId, ctx.tabUrl ?? ctx.url, msg.host);
+        return null;
+      case 'popup/allowHere': {
+        const site = siteKey(ctx.tabUrl ?? ctx.url);
+        // A private window leaves no site name behind.
+        if (site !== null && !ctx.incognito) await allowPopups(site, msg.allowed);
+        return null;
+      }
+      case 'popup/openBlocked': {
+        if (ctx.tabId !== undefined) deps.noteUserOpen(ctx.tabId, msg.url);
+        const site = siteKey(ctx.tabUrl ?? ctx.url);
+        // A frame from another site cannot speak for the page around it.
+        if (site === null || ctx.incognito || siteKey(ctx.url) !== site) return { allowed: false };
+        // Exactly the second: after "Undo" the count moves on, so the user is not overruled.
+        if ((await deps.countPopupOpen(site)) !== 2) return { allowed: false };
+        await allowPopups(site, true);
+        return { allowed: true };
+      }
+      case 'popup/setAllowed':
+        return allowPopups(msg.site, msg.allowed);
       case 'cosmetic/start':
       case 'cosmetic/dom': {
         const s = await deps.load();
@@ -393,6 +422,10 @@ export function createRouter(deps: RouterDeps) {
         return update((s) => ({ ...s, video: { ...s.video, ...msg.video } }), 'control');
       case 'theme/set':
         return update((s) => ({ ...s, theme: msg.theme }), 'none');
+      case 'ui/set':
+        return update((s) => ({ ...s, ui: { ...s.ui, ...msg.ui } }), 'none');
+      case 'badge/set':
+        return update((s) => ({ ...s, badgeCount: msg.count }), 'control');
       case 'stats/get':
         return deps.statsView(msg.days);
       case 'stats/clear':

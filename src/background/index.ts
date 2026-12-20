@@ -7,6 +7,8 @@ import {
   moduleOn,
   newFpSeed,
 } from '../engines/core/control.ts';
+import { BlockCount, watchBlocked } from './block-count.ts';
+import { createMenu, createShortcuts } from './shortcuts.ts';
 import { parseMessage, senderKind, type Reply } from '../shared/messages.ts';
 import type { ConsentReport, Settings, YoutubeWarnings } from '../shared/types.ts';
 import { L } from '../shared/i18n.ts';
@@ -34,7 +36,7 @@ import {
 } from './filters.ts';
 import { handleConsent } from './consent.ts';
 import { applyBrowserPrivacy, applyWebRtcPolicy } from './location.ts';
-import { installPopupGuard, isPagePopup, noteUserOpen } from './popup-guard.ts';
+import { countPopupOpen, installPopupGuard, isPagePopup, noteUserOpen } from './popup-guard.ts';
 import { createRouter } from './router.ts';
 import { embedsLoaded, loadEmbeds } from './embeds.ts';
 import { installSecurityGuard, proceed, wasProceeded } from './security.ts';
@@ -59,10 +61,11 @@ import {
   forgetAllTrackers,
   forgetTracker,
   installTrackerLearning,
-  trackerLearningStopped,
+  learnedFromNetwork,
   learnedTrackers,
   noteAdSources,
   notePageSignal,
+  setNetworkLearning,
   trackerView,
   type LearnGate,
 } from './trackers.ts';
@@ -95,25 +98,14 @@ const recordConsent = async (tabId: number, r: ConsentReport) => {
 const APPLY_KEY = 'applyFingerprint';
 
 let learnGate: Promise<LearnGate> | null = null;
-const startLearning = () =>
-  installTrackerLearning(
-    () =>
-      (learnGate ??= loadSettings().then((s) => ({
-        on: s.enabled && s.shields.cosmetic,
-        allows: (site: string) => moduleOn(s, site, 'brain') && moduleOn(s, site, 'network'),
-      }))),
-    () => void inQueue(async () => apply(await loadSettings())),
-  );
-startLearning();
-// webRequest is an optional permission: start its listeners as soon as the user grants it.
-chrome.permissions.onAdded.addListener(() => {
-  startLearning();
-  void loadSettings().then(syncListeners);
-});
-chrome.permissions.onRemoved.addListener(() => {
-  trackerLearningStopped();
-  setTabReports(reports, false);
-});
+installTrackerLearning(
+  () =>
+    (learnGate ??= loadSettings().then((s) => ({
+      on: s.enabled && s.shields.cosmetic,
+      allows: (site: string) => moduleOn(s, site, 'brain') && moduleOn(s, site, 'network'),
+    }))),
+  () => void inQueue(async () => apply(await loadSettings())),
+);
 const FP_SEED_KEY = 'fpSeed';
 
 function scriptsKey(scripts: chrome.scripting.RegisteredContentScript[]): string {
@@ -133,16 +125,18 @@ function scriptsKey(scripts: chrome.scripting.RegisteredContentScript[]): string
 const pageUrls = new Map<number, string>();
 const withoutHash = (url: string) => url.split('#')[0] ?? url;
 
-/**
- * Starts the badge's block count over. The browser does that on a real page load, but not when a
- * site such as YouTube switches pages by script, so the count would grow video after video.
- */
-async function resetBlockCount(tabId: number): Promise<void> {
-  // The count cannot be read without an extra permission; the browser stops a decrement at 0.
-  await chrome.declarativeNetRequest.setExtensionActionOptions?.({
-    tabUpdate: { tabId, increment: -1_000_000_000 },
-  });
-}
+const blockCount = new BlockCount(
+  {
+    get: async (k) => (await chrome.storage.session.get(k))[k] as number[] | undefined,
+    set: (k, v) => chrome.storage.session.set({ [k]: v }),
+    remove: (k) => chrome.storage.session.remove(k),
+  },
+  (tabId) =>
+    void (async () => setBadge(await loadSettings(), await chrome.tabs.get(tabId)))()
+      // The tab may be gone by now.
+      .catch(() => undefined),
+);
+watchBlocked(blockCount);
 
 const onTabUpdated = (_tabId: number, change: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => {
   if (change.url !== undefined || change.status === 'loading') {
@@ -154,22 +148,28 @@ const onTabUpdated = (_tabId: number, change: chrome.tabs.OnUpdatedInfo, tab: ch
 chrome.tabs.onUpdated.addListener(onTabUpdated);
 const WEB = { url: [{ schemes: ['http', 'https'] }] };
 chrome.webNavigation.onCommitted.addListener((d) => {
-  if (d.frameId === 0) pageUrls.set(d.tabId, withoutHash(d.url));
+  if (d.frameId !== 0) return;
+  pageUrls.set(d.tabId, withoutHash(d.url));
+  blockCount.reset(d.tabId);
 }, WEB);
-// A page that changed its address by script (pushState): a new page for the user, not for the
-// browser's count.
+// A page that changed its address by script (pushState), as YouTube does from video to video: a new
+// page for the user, so the count starts over.
 chrome.webNavigation.onHistoryStateUpdated.addListener((d) => {
   if (d.frameId !== 0) return;
   const page = withoutHash(d.url);
   const before = pageUrls.get(d.tabId);
   pageUrls.set(d.tabId, page);
-  if (before !== undefined && before !== page) void resetBlockCount(d.tabId).catch(() => undefined);
+  if (before !== undefined && before !== page) blockCount.reset(d.tabId);
 }, WEB);
-chrome.tabs.onRemoved.addListener((tabId) => pageUrls.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  pageUrls.delete(tabId);
+  void blockCount.closed(tabId);
+});
 
 /** Events that fire on every navigation are subscribed only when something will use them. */
 function syncListeners(s: Settings): void {
   setTabReports(reports, s.enabled && s.privacy.detailedReports);
+  setNetworkLearning(s.enabled && s.shields.cosmetic && s.privacy.learnTrackers);
   syncSiteDataCleanup(s, loadSettings);
 }
 
@@ -232,10 +232,10 @@ async function setBadge(s: Settings, tab: chrome.tabs.Tab): Promise<void> {
     analyzeUrl(tab.url ?? '').some((f) => f.severity !== 'low');
   // A government address gets a green check and says so on hover, also without the popup.
   const gov = !off && !warn && site !== null && govZone(tab.url);
-  const text = off ? 'OFF' : warn ? '!' : gov ? '✓' : null;
+  const blocked = s.badgeCount ? await blockCount.count(tab.id) : 0;
+  const text = off ? 'OFF' : warn ? '!' : gov ? '✓' : blocked > 0 ? String(blocked) : '';
   // The tab may close between query and update.
-  // null gives the tab back to the browser's own blocked-request count.
-  await chrome.action.setBadgeText({ tabId: tab.id, text: text as string }).catch(() => undefined);
+  await chrome.action.setBadgeText({ tabId: tab.id, text }).catch(() => undefined);
   await chrome.action
     .setBadgeBackgroundColor({
       tabId: tab.id,
@@ -380,6 +380,11 @@ const route = createRouter({
   cosmeticStart,
   cosmeticDom,
   noteUserOpen,
+  countPopupOpen,
+  popupBlocked: async (tabId, url, host) => {
+    await reports.popupBlocked(tabId, url, host);
+    await blockCount.blocked(tabId, `window://${host}`);
+  },
   tabReport: async (tabId) => {
     // Without detailed reports nothing tracks navigations, so the tab itself says where it is.
     const current = (await chrome.tabs.get(tabId)).url;
@@ -391,6 +396,7 @@ const route = createRouter({
     const pausedUntil = page.site ? await brainPausedUntil(page.site) : null;
     return {
       ...page,
+      blocked: await blockCount.count(tabId),
       brain:
         report.brain || pausedUntil
           ? { count: 0, reasons: {}, ...report.brain, pausedUntil }
@@ -475,7 +481,16 @@ const route = createRouter({
   },
 });
 
-installPopupGuard(loadSettings, (url, incognito) => stats.popup(url, incognito));
+installPopupGuard(loadSettings, (url, incognito, opener) => {
+  stats.popup(url, incognito);
+  if (opener !== undefined) void blockCount.blocked(opener, url);
+});
+chrome.webNavigation.onCommitted.addListener(
+  (d) => {
+    if (d.frameId === 0 && d.transitionType === 'reload') void reports.reloaded(d.tabId, d.url);
+  },
+  { url: [{ schemes: ['http', 'https'] }] },
+);
 void loadSettings().then(syncListeners);
 installSecurityGuard(
   loadSettings,
@@ -483,6 +498,19 @@ installSecurityGuard(
   (url, list, incognito) => stats.page(url, list, incognito),
   isPagePopup,
   (url, incognito) => stats.popup(url, incognito),
+);
+
+const shortcut = createShortcuts({
+  load: loadSettings,
+  route: (message) => route(message, { kind: 'ui', url: '' }),
+  reload: (tabId) => chrome.tabs.reload(tabId),
+});
+// Neither exists in Firefox for Android.
+(chrome.commands as typeof chrome.commands | undefined)?.onCommand.addListener((name, tab) => {
+  void shortcut(name, tab).catch(() => undefined);
+});
+(chrome.contextMenus as typeof chrome.contextMenus | undefined)?.onClicked.addListener(
+  (info, tab) => void shortcut(String(info.menuItemId), tab).catch(() => undefined),
 );
 
 /** Subscribed lists are re-downloaded daily; built-in lists update with the extension. */
@@ -527,15 +555,22 @@ const VERSION_KEY = 'appliedVersion';
 /** Migrates settings and rewrites everything the browser holds for us: rules and scripts. */
 function setUpThisVersion(): void {
   void ensureListAlarm();
+  if (chrome.contextMenus as typeof chrome.contextMenus | undefined) void createMenu();
   void chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
-  // Counted by the browser, so showing it costs no listener and no wake-up.
+  // The browser remembers this from older versions; its count climbs on pages without ads.
   void chrome.declarativeNetRequest.setExtensionActionOptions?.({
-    displayActionCountAsBadgeText: true,
+    displayActionCountAsBadgeText: false,
   });
   void inQueue(async () => {
     const stored = await loadSettings();
     // Known here at once, not only after the popup first opens.
     const s = 'brave' in navigator ? { ...stored, isBrave: true } : stored;
+    // Learning used to hang on the optional webRequest permission; who had granted it keeps it.
+    const raw = (await chrome.storage.local.get('settings')).settings as
+      { privacy?: { learnTrackers?: boolean } } | undefined;
+    if (raw?.privacy && raw.privacy.learnTrackers === undefined && (await learnedFromNetwork())) {
+      s.privacy.learnTrackers = true;
+    }
     await saveSettings(s);
     await apply(s);
     await applyFilters(s);

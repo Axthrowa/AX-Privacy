@@ -19,6 +19,10 @@ export interface ReportFacts {
   customRules: number;
   userLists: number;
   matched: number | null;
+  /** The number on the icon. */
+  blocked: number | null;
+  /** Hosts of the windows blocked on this page; '' for one without an address. */
+  windows: readonly string[];
   /** Dengeli, Sıkı or Özel. */
   privacyProfile: string;
   /** What the breakage wizard found, when it ran. */
@@ -26,8 +30,8 @@ export interface ReportFacts {
 }
 
 /**
- * Text for a problem report, shown to and copied by the user; nothing is sent. Only the site's name
- * goes in, never the page address, which can carry personal details.
+ * Text for a problem report, shown to and copied by the user; nothing is sent. Only names
+ * of sites go in, never the page address, which can carry personal details.
  */
 export function problemReport(f: ReportFacts): string {
   return [
@@ -39,6 +43,12 @@ export function problemReport(f: ReportFacts): string {
     `${L('Listeler', 'Lists')}: ${f.lists.join(', ')}`,
     `${L('Özel kural', 'Custom rules')}: ${f.customRules}, ${L('kullanıcı listesi', 'user lists')}: ${f.userLists}`,
     `${L('Bu sayfadaki kural eşleşmesi', 'Rule matches on this page')}: ${f.matched ?? L('bilinmiyor', 'unknown')}`,
+    `${L('Bu sayfada engellenen', 'Blocked on this page')}: ${f.blocked ?? L('bilinmiyor', 'unknown')}`,
+    ...(f.windows.length > 0
+      ? [
+          `${L('Engellenen pencere', 'Blocked window')}: ${f.windows.map((h) => h || L('adressiz', 'no address')).join(', ')}`,
+        ]
+      : []),
     ...(f.fixedBy ? [`${L('Sihirbaz sonucu', 'Wizard result')}: ${f.fixedBy}`] : []),
     `${L('Sorun', 'Problem')}: `,
   ].join('\n');

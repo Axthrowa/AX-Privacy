@@ -64,6 +64,7 @@ describe('normalizeSettings', () => {
       clearSiteData: false,
       keepSiteData: [],
       detailedReports: false,
+      learnTrackers: false,
     });
     expect(
       normalizeSettings({
@@ -105,11 +106,24 @@ describe('normalizeSettings', () => {
       privacy: DEFAULT_SETTINGS.privacy,
       video: DEFAULT_SETTINGS.video,
       theme: 'dark',
-      shields: { cosmetic: true, popups: true },
+      shields: { cosmetic: true, popups: true, popupMode: 'balanced', popupNotice: true },
+      ui: { accent: 'blue', compact: false, hiddenCards: [] },
+      popupAllow: [],
+      badgeCount: true,
       matrix: { on: false, rules: [] },
       siteProfiles: {},
       defaultLevel: 'full',
     });
+  });
+
+  it('keeps a valid pop-up mode and allowed sites, and drops the rest', () => {
+    const s = normalizeSettings({
+      shields: { popupMode: 'strict' },
+      popupAllow: ['b.com', '*://x/*', 'b.com', 5],
+    });
+    expect(s.shields.popupMode).toBe('strict');
+    expect(s.popupAllow).toEqual(['b.com']);
+    expect(normalizeSettings({ shields: { popupMode: 'max' } }).shields.popupMode).toBe('balanced');
   });
 
   it('turns ad removal in YouTube and other players and marking on by default, the rest off', () => {
