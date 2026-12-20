@@ -2,7 +2,7 @@
 // Pure functions; the content script measures the page and acts on the answer.
 
 /** Elements that are the page's content, never an ad around it. */
-export const CONTENT_SELECTOR = 'main, article, [role="main"], h1, input[type="password"]';
+export const CONTENT_SELECTOR = 'main, article, nav, [role="main"], h1, input[type="password"]';
 
 /** Below this much page text, a share of it says little about what an element is. */
 const MIN_PAGE_TEXT = 500;

@@ -824,7 +824,8 @@ function setConstant(path: string, c: { ok: boolean; value?: unknown }): void {
     if (desc && !desc.configurable) return;
     Object.defineProperty(owner, prop, {
       configurable: true,
-      enumerable: desc?.enumerable ?? true,
+      // New ones stay out of `for…in`: rules also set them on Object.prototype.
+      enumerable: desc?.enumerable ?? false,
       get: () => c.value,
       set() {
         // The page's own assignment must not undo the rule.

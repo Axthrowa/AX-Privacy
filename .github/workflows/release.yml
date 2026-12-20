@@ -22,6 +22,9 @@ jobs:
       - run: npm audit --omit=dev
       - run: npm run check
       - run: npm run build
+      # Sign-in windows must open and pop-unders must not, or nothing is published.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run gate
       - run: npm run pack
       # Same source, same bytes: the published SHA-256 sums can be rebuilt.
       - run: npm run repro

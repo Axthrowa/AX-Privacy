@@ -97,6 +97,11 @@ test('scriptlet implementations do what the rules ask, inside a real page', asyn
       results.opened = w.open('https://popup.example/x') !== null;
       results.cookie = doc.cookie;
       results.storage = w.localStorage.getItem('nx-consent');
+      // A constant on every object must not show up in the page's own loops (jQuery's, for one).
+      const own = w.JSON.parse('{"a":1}') as Record<string, unknown>;
+      const looped: string[] = [];
+      for (const key in own) looped.push(key);
+      results.onEveryObject = [own.nxFlag, looped];
       results.nativeLook = String(w.setTimeout).includes('[native code]');
       return results;
     },
@@ -105,7 +110,7 @@ test('scriptlet implementations do what the rules ask, inside a real page', asyn
       table: [
         'about-frame',
         // Frames from about:blank match by their parent, so the rows use the page host.
-        `\n${SITE}\t0,1,2,3,4,5,6,7,8,9`,
+        `\n${SITE}\t0,1,2,3,4,5,6,7,8,9,10`,
         '~0\t["aopr","adsLoaded"]',
         '~1\t["set","adblockDetected","false"]',
         '~2\t["set","cfg.ads","false"]',
@@ -116,6 +121,7 @@ test('scriptlet implementations do what the rules ask, inside a real page', asyn
         '~7\t["nowoif","popup.example"]',
         '~8\t["set-cookie","nx-ok","true"]',
         '~9\t["set-local-storage-item","nx-consent","rejected"]',
+        '~10\t["set","Object.prototype.nxFlag","true"]',
         '',
       ].join('\n'),
     },
@@ -134,6 +140,7 @@ test('scriptlet implementations do what the rules ask, inside a real page', asyn
     opened: true,
     cookie: expect.stringContaining('nx-ok=true') as unknown,
     storage: 'rejected',
+    onEveryObject: [true, ['a']],
     nativeLook: true,
   });
   server.close();
@@ -776,4 +783,41 @@ test('an interrupted list update is applied by the next run', async ({
       }),
   );
   expect(merged).toBe('update:default');
+});
+
+test('a compatibility fix reaches the pop-up guard without a new version, and can be withdrawn', async ({
+  context,
+  extensionId,
+  worker,
+}) => {
+  const ui = await context.newPage();
+  await ui.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  /** Runs an update in which only the compatibility list answers, with this text. */
+  const publish = async (text: string) => {
+    await worker.evaluate(async (body) => {
+      const { settings } = await chrome.storage.local.get('settings');
+      await chrome.storage.local.set({
+        settings: { ...(settings as object), version: 6, enabledLists: ['ax-compat'] },
+      });
+      const scope = globalThis as unknown as { realFetch?: typeof fetch };
+      const real = (scope.realFetch ??= fetch);
+      globalThis.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.startsWith('http')) return real(input, init);
+        const res = new Response(body);
+        Object.defineProperty(res, 'url', { value: url });
+        return Promise.resolve(res);
+      };
+    }, text);
+    await ui.evaluate(() => chrome.runtime.sendMessage({ type: 'lists/updateNow' }));
+    return worker.evaluate(
+      async () =>
+        (await chrome.scripting.getRegisteredContentScripts({ ids: ['popups-allowed'] }))[0]
+          ?.matches ?? [],
+    );
+  };
+  expect(await publish('@@*$popup,domain=fixed.nexus-test.example')).toContain(
+    '*://*.fixed.nexus-test.example/*',
+  );
+  expect(await publish('! nothing left to fix')).toEqual([]);
 });

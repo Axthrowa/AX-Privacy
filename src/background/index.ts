@@ -28,6 +28,7 @@ import { loginBrandMismatch } from '../engines/security/page-checks.ts';
 import {
   applyFilters,
   blockingList,
+  compatPopups,
   customRulesReport,
   forgetFilterCaches,
   forgetUserList,
@@ -203,6 +204,7 @@ async function apply(s: Settings): Promise<void> {
     s,
     await sessionFpSeed(),
     Object.keys(delta ?? {}).some((id) => s.enabledLists.includes(id)),
+    await compatPopups(s),
   );
   const key = scriptsKey(scripts);
   if (key !== prev.scripts) {
@@ -287,7 +289,10 @@ const updateLists = async (): Promise<void> => {
   await updateBuiltinLists(() =>
     inQueue(async () => {
       forgetFilterCaches();
-      await applyFilters(await loadSettings());
+      const s = await loadSettings();
+      await applyFilters(s);
+      // New `+js()` rows and compatibility sites change which page scripts are registered.
+      await apply(s);
       await clearCosmeticCache();
     }),
   );
@@ -295,7 +300,12 @@ const updateLists = async (): Promise<void> => {
 
 const PAUSE_ALARM = 'site/pauseEnd';
 
-const route = createRouter({
+/** A setting changed while this version's migration runs would be overwritten by it, so it waits. */
+const route: ReturnType<typeof createRouter> = async (msg, ctx) => {
+  await migrated;
+  return router(msg, ctx);
+};
+const router = createRouter({
   updateLists,
   schedulePauseEnd: (at) => chrome.alarms.create(PAUSE_ALARM, { when: at }),
   startPicker: async (tabId) => {
@@ -552,8 +562,25 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 const VERSION_KEY = 'appliedVersion';
 
-/** Migrates settings and rewrites everything the browser holds for us: rules and scripts. */
-function setUpThisVersion(): void {
+async function migrateSettings(): Promise<Settings> {
+  // Learning used to hang on the optional webRequest permission; who had granted it keeps it.
+  const raw = (await chrome.storage.local.get('settings')).settings as
+    { privacy?: { learnTrackers?: boolean } } | undefined;
+  const learns =
+    raw?.privacy && raw.privacy.learnTrackers === undefined && (await learnedFromNetwork());
+  const stored = await loadSettings();
+  // Known here at once, not only after the popup first opens.
+  const s = 'brave' in navigator ? { ...stored, isBrave: true } : stored;
+  if (learns) s.privacy.learnTrackers = true;
+  await saveSettings(s);
+  return s;
+}
+
+/**
+ * Migrates settings and rewrites everything the browser holds for us: rules and scripts. Resolves
+ * once the settings are stored.
+ */
+function setUpThisVersion(): Promise<Settings> {
   void ensureListAlarm();
   if (chrome.contextMenus as typeof chrome.contextMenus | undefined) void createMenu();
   void chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
@@ -561,22 +588,15 @@ function setUpThisVersion(): void {
   void chrome.declarativeNetRequest.setExtensionActionOptions?.({
     displayActionCountAsBadgeText: false,
   });
+  const settings = migrateSettings();
   void inQueue(async () => {
-    const stored = await loadSettings();
-    // Known here at once, not only after the popup first opens.
-    const s = 'brave' in navigator ? { ...stored, isBrave: true } : stored;
-    // Learning used to hang on the optional webRequest permission; who had granted it keeps it.
-    const raw = (await chrome.storage.local.get('settings')).settings as
-      { privacy?: { learnTrackers?: boolean } } | undefined;
-    if (raw?.privacy && raw.privacy.learnTrackers === undefined && (await learnedFromNetwork())) {
-      s.privacy.learnTrackers = true;
-    }
-    await saveSettings(s);
+    const s = await settings;
     await apply(s);
     await applyFilters(s);
     await clearCosmeticCache();
     await chrome.storage.local.set({ [VERSION_KEY]: chrome.runtime.getManifest().version });
   });
+  return settings;
 }
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
@@ -585,9 +605,12 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 
 // Every install and update, and also files of an unpacked extension changed between browser runs
 // (onInstalled never fires then). Not on onInstalled as well: the worker start already runs this.
-void chrome.storage.local.get(VERSION_KEY).then((stored) => {
-  if (stored[VERSION_KEY] !== chrome.runtime.getManifest().version) setUpThisVersion();
-});
+const migrated: Promise<unknown> = chrome.storage.local
+  .get(VERSION_KEY)
+  .then((stored) =>
+    stored[VERSION_KEY] === chrome.runtime.getManifest().version ? undefined : setUpThisVersion(),
+  )
+  .catch(() => undefined);
 
 // Session storage (filter reports) is cleared on browser restart; dynamic rules persist.
 chrome.runtime.onStartup.addListener(() => {

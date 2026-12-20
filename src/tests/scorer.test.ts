@@ -79,6 +79,51 @@ const base = (extra: Partial<ScoreContext> = {}): ScoreContext => ({
   ...extra,
 });
 
+describe('scoreElement: the page itself stays', () => {
+  const image = { contains: ['.webp'] };
+  const other = 'https://partner.example.net/';
+
+  it('keeps an app shell that fills the window before its content has loaded', () => {
+    const shell = { ...image, text: 'Explore Pricing Log in', links: [other] };
+    const full = { rect: rect(0, 0, 1200, 800) };
+    const relative = base({ ...full, computedStyle: style({ position: 'relative' }) });
+    expect(scoreElement(el(shell), relative).shouldHide).toBe(false);
+    const fixed = base({ ...full, computedStyle: style({ position: 'fixed' }) });
+    expect(scoreElement(el(shell), fixed).shouldHide).toBe(true);
+  });
+
+  it('keeps a sticky menu with WebP icons, and still hides a sticky ad', () => {
+    const sticky = base({ computedStyle: style({ position: 'sticky' }) });
+    const hides = (o: MockOpts) => scoreElement(el(o), sticky).shouldHide;
+    expect(hides({ ...image, links: ['https://news.example.com/a'] })).toBe(false);
+    expect(hides({ ...image, links: [other] })).toBe(true);
+    expect(hides({ contains: ['.gif'] })).toBe(true);
+  });
+
+  it('keeps a sticky top bar with the logo link home and a social link', () => {
+    const hides = (links: string[], height = 55) =>
+      scoreElement(
+        el({ links }),
+        base({
+          computedStyle: style({ position: 'sticky', zIndex: '1041' }),
+          rect: rect(0, 0, 1200, height),
+        }),
+      ).shouldHide;
+    const social = 'https://www.youtube.com/channel/x';
+    expect(hides(['https://news.example.com/', social])).toBe(false);
+    // An ad bar links out, or to a page of the site, and a tall layer is no bar.
+    expect(hides([social])).toBe(true);
+    expect(hides(['https://news.example.com/kampanya', social])).toBe(true);
+    expect(hides(['https://news.example.com/', social], 700)).toBe(true);
+  });
+
+  it('keeps a slide or card in the page that links to a partner site', () => {
+    const card = { links: [other] };
+    expect(scoreElement(el({ ...image, ...card }), base()).shouldHide).toBe(false);
+    expect(scoreElement(el({ contains: ['.gif'], ...card }), base()).shouldHide).toBe(true);
+  });
+});
+
 describe('scoreElement: sign-in boxes stay', () => {
   // Fixed, on top, with a bait word and a button: hidden unless it is about signing in.
   const layer = base({ computedStyle: style({ position: 'fixed', zIndex: '99999' }) });

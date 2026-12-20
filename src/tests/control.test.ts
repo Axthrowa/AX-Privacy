@@ -202,6 +202,13 @@ describe('contentScripts', () => {
     expect(plain.get('popups')?.js).toEqual(['content/popups.js']);
     expect(plain.has('popups-allowed')).toBe(false);
   });
+  it('relaxes the pop-up guard on sites the compatibility list names, except in strict mode', () => {
+    const fixed = (s: typeof on) =>
+      contentScripts(s, [], false, ['fixed.example']).find((c) => c.id === 'popups-allowed');
+    expect(fixed(on)?.matches).toContain('*://*.fixed.example/*');
+    const strict = { ...on, shields: { ...on.shields, popupMode: 'strict' as const } };
+    expect(fixed(strict)).toBeUndefined();
+  });
   it('keeps the pop-up guard and AX-Brain off government zones', () => {
     const byId = new Map(contentScripts(on).map((s) => [s.id, s]));
     for (const id of ['popups', 'brain-scan', 'brain-signals']) {

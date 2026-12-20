@@ -28,8 +28,11 @@ const ADDED_IN_V3 = [
 /** Lists added in settings version 4. */
 const ADDED_IN_V4 = ['ublock-resource-abuse'];
 
+/** Lists added in settings version 6. */
+const ADDED_IN_V6 = ['ax-compat'];
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  version: 5,
+  version: 6,
   autoUpdateLists: true,
   pauseUntil: {},
   enabled: true,
@@ -180,6 +183,7 @@ export function normalizeSettings(raw: unknown): Settings {
         ...(r.enabledLists as unknown[]),
         ...((r.version as number) < 3 ? ADDED_IN_V3 : []),
         ...((r.version as number) < 4 ? ADDED_IN_V4 : []),
+        ...((r.version as number) < 6 ? ADDED_IN_V6 : []),
       ]
     : null;
   const customRules =
@@ -192,7 +196,7 @@ export function normalizeSettings(raw: unknown): Settings {
   // Version 5 turned the player layer on for everyone; it was an opt-in beta before.
   if (typeof r.version === 'number' && r.version < 5) video.genericPlayers = true;
   return {
-    version: 5,
+    version: 6,
     autoUpdateLists: bool(r.autoUpdateLists, d.autoUpdateLists),
     pauseUntil: Object.fromEntries(
       Object.entries(record(r.pauseUntil)).filter(

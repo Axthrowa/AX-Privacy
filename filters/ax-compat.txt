@@ -1,0 +1,11 @@
+! Title: AX Uyumluluk
+! Homepage: https://github.com/Axthrowa/AX-Privacy
+! License: GPL-3.0
+!
+! Yanlış engelleri yeni sürüm beklemeden düzeltir. Kurulu eklentiler bu dosyayı `main` dalından
+! 12 saatte bir okur: buraya giren satır herkese ulaşır, silinen satır herkesten kalkar.
+! Yalnız istisnalar geçerlidir; engelleyen ya da gizleyen satırlar yok sayılır.
+!
+! Engellenen bir dosyayı bir sitede aç:     @@||cdn.example^$script,domain=site.example
+! Gizlenen bir kutuyu bir sitede göster:    site.example#@#.giris-kutusu
+! Sitenin açtığı pencerelere izin ver:      @@*$popup,domain=site.example

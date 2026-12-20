@@ -588,6 +588,8 @@ export function contentScripts(
   fpSeed: readonly number[] = [],
   /** Updated lists brought `+js()` rows the package lacks (background/list-updates.ts). */
   scriptletDelta = false,
+  /** Sites the compatibility list lets open windows. */
+  compatPopups: readonly string[] = [],
 ): chrome.scripting.RegisteredContentScript[] {
   if (!s.enabled) return [];
   const exclude = (...ms: SiteModule[]) => [
@@ -648,7 +650,9 @@ export function contentScripts(
   const popupGuard = (): chrome.scripting.RegisteredContentScript[] => {
     const guard = notOnGov(script('popups', 'MAIN'));
     const { popupMode } = s.shields;
-    const allowed = s.popupAllow.flatMap(sitePatterns);
+    // Strict is the user's own choice, so only the user's own list loosens it.
+    const sites = [...s.popupAllow, ...(popupMode === 'strict' ? [] : compatPopups)];
+    const allowed = [...new Set(sites)].flatMap(sitePatterns);
     return [
       {
         ...guard,

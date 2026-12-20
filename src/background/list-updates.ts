@@ -100,7 +100,9 @@ async function updateList(list: BuiltinList): Promise<{ added: number; removed: 
 
   const bundled = await fetchPackaged<DnrRule[]>(`rulesets/${list.id}.json`, 'json');
   const fitted = await fitRegexRules(rules, regexCheck);
-  if (fitted.length < bundled.length * MIN_SIZE_RATIO) {
+  // Our own fixes are few, and are withdrawn once a site no longer needs them.
+  const mayShrink = list.format === 'exceptions';
+  if (!mayShrink && fitted.length < bundled.length * MIN_SIZE_RATIO) {
     throw new Error(
       L(
         `Liste beklenenden çok küçük (${fitted.length}/${bundled.length} kural)`,
