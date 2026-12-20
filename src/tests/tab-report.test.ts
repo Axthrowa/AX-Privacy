@@ -12,6 +12,18 @@ function memoryStore() {
 }
 
 describe('TabReports', () => {
+  it('lists the windows blocked on the current page, each host once', async () => {
+    const r = new TabReports(memoryStore());
+    const url = 'https://shop.example/a';
+    await r.popupBlocked(3, url, 'id.example');
+    await r.popupBlocked(3, url, 'id.example');
+    await r.popupBlocked(3, url, '');
+    expect((await r.report(3, url)).popups).toEqual(['id.example', '']);
+    expect((await r.report(3, 'https://shop.example/b')).popups).toEqual([]);
+    await r.popupBlocked(3, 'https://shop.example/b', 'pay.example');
+    expect((await r.report(3, 'https://shop.example/b')).popups).toEqual(['pay.example']);
+  });
+
   it('counts loaded and blocked requests per host and splits first from third party', async () => {
     const onBlocked = vi.fn();
     const r = new TabReports(memoryStore(), onBlocked);
@@ -31,6 +43,8 @@ describe('TabReports', () => {
       miner: null,
       loginBrand: null,
       brain: null,
+      popups: [],
+      reloaded: false,
       hosts: [
         { host: 'tracker.test', thirdParty: true, loaded: 0, blocked: 2 },
         { host: 'fonts.test', thirdParty: true, loaded: 1, blocked: 0 },
@@ -69,6 +83,8 @@ describe('TabReports', () => {
       miner: null,
       loginBrand: null,
       brain: null,
+      popups: [],
+      reloaded: false,
     });
     await b.closed(2);
     expect(store.data.size).toBe(0);
@@ -80,6 +96,23 @@ describe('TabReports', () => {
     await r.consent(3, { cmp: 'X', result: true });
     await r.consent(3, { cmp: 'Y', result: false });
     expect((await r.report(3)).consent).toEqual({ cmp: 'X', result: true });
+  });
+  it('notices a page reloaded twice in a row, as people do when it does not work', async () => {
+    const r = new TabReports(memoryStore());
+    const url = 'https://shop.example/login';
+    const said = async (at: string, now: number) => (await r.report(5, at, now)).reloaded;
+    await r.reloaded(5, url, 1_000);
+    expect(await said(url, 2_000)).toBe(false);
+    // Detailed reports start the page's record over at each load; the reloads must survive that.
+    r.navigated(5, url);
+    await r.reloaded(5, url, 20_000);
+    expect(await said(url, 21_000)).toBe(true);
+    expect(await said('https://shop.example/', 21_000)).toBe(false);
+    expect(await said(url, 20_000 + 3 * 60_000)).toBe(false);
+    // Two reloads far apart are ordinary use.
+    await r.reloaded(6, url, 0);
+    await r.reloaded(6, url, 90_000);
+    expect((await r.report(6, url, 91_000)).reloaded).toBe(false);
   });
   it('counts AX-Brain hides per page, keeps a few vectors and hands them over once', async () => {
     const r = new TabReports(memoryStore());

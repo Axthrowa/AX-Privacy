@@ -12,11 +12,13 @@ import {
   scoreElement,
   SKIP_TAGS,
 } from '../engines/brain/scorer.ts';
+import { isSignInLabel } from '../engines/popup/click.ts';
 import { send } from '../shared/send.ts';
 import { SIGNAL_EVENT } from '../engines/brain/id-value.ts';
 import { L } from '../shared/i18n.ts';
 import {
   brokenBy,
+  CONTENT_SELECTOR,
   guardsContent,
   type BreakReason,
   type PageHealth,
@@ -50,6 +52,16 @@ let asked = 0;
 const MAX_REPORTS = 30;
 let reported = 0;
 let lastUserAction = -Infinity;
+/** What a click on "Sign in", "Pay" or "Share" brought up; the user asked for it. */
+const wanted = new WeakSet<Element>();
+const WANTED_MS = 2000;
+let wantedUntil = -Infinity;
+let wantedBy: Element | null = null;
+
+function isWanted(el: Element): boolean {
+  for (let n: Element | null = el; n; n = n.parentElement) if (wanted.has(n)) return true;
+  return false;
+}
 
 const signature = (el: Element) =>
   `${el.childElementCount}:${(el.textContent ?? '').length}:${typeof el.className === 'string' ? el.className : ''}:${el.getAttribute('style')?.length ?? 0}`;
@@ -263,6 +275,7 @@ function evaluate(el: Element): void {
   const sig = signature(el);
   if (seen.get(el) === sig) return;
   seen.set(el, sig);
+  if (isWanted(el)) return;
   try {
     const ctx = {
       currentHost: host,
@@ -415,19 +428,41 @@ function start(): void {
   addEventListener(
     'pointerdown',
     (e) => {
-      if (e.isTrusted) lastUserAction = performance.now();
+      if (!e.isTrusted) return;
+      lastUserAction = performance.now();
+      const control =
+        e.target instanceof Element ? e.target.closest('button, a, [role="button"]') : null;
+      if (
+        control &&
+        isSignInLabel(control.getAttribute('aria-label') ?? control.textContent ?? '')
+      ) {
+        wantedUntil = lastUserAction + WANTED_MS;
+        wantedBy = control;
+      }
     },
     { capture: true, passive: true },
   );
   observer = new MutationObserver((mutations) => {
     const late = performance.now() - lastUserAction < LATE_INJECT_MS;
+    const userAsked = performance.now() < wantedUntil;
     for (const m of mutations) {
       if (!(m.target instanceof Element)) continue;
       pendingSelf.add(m.target);
       for (const n of m.addedNodes) {
         if (!(n instanceof Element)) continue;
         pendingDeep.add(n);
-        if (late) lateInjected.add(n);
+        if (userAsked) wanted.add(n);
+        else if (late) lateInjected.add(n);
+      }
+      // A dialog that was in the page all along and is only switched on. Not the page around it,
+      // which many sites mark as well: every later ad in there would be spared.
+      if (
+        userAsked &&
+        m.type === 'attributes' &&
+        !m.target.contains(wantedBy) &&
+        !m.target.querySelector(CONTENT_SELECTOR)
+      ) {
+        wanted.add(m.target);
       }
     }
     // Not restarted on each change: a ticker restyling itself every frame would hold scans off forever.

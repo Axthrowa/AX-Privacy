@@ -108,6 +108,23 @@ test('custom hiding rule from the dashboard hides the element, pausing restores 
   await expect(page.locator('.nexus-test-ad')).toBeHidden();
 });
 
+test('a new install does not watch responses; learning trackers is opt-in', async ({
+  extensionId,
+  context,
+  worker,
+}) => {
+  const listens = () => worker.evaluate(() => chrome.webRequest.onHeadersReceived.hasListeners());
+  const dash = await context.newPage();
+  await dash.goto(`chrome-extension://${extensionId}/dashboard.html#brain`);
+  const learn = dash.getByRole('switch', { name: 'İzleyicileri ağ davranışından öğren' });
+  await expect(learn).not.toBeChecked();
+  expect(await listens()).toBe(false);
+  await learn.click();
+  await expect.poll(listens).toBe(true);
+  await learn.click();
+  await expect.poll(listens).toBe(false);
+});
+
 test('global switch in the popup turns everything off and back on', async ({
   context,
   extensionId,
@@ -185,7 +202,25 @@ test('files replaced between browser runs still get the new rules and keep the s
         enabled: true,
         customRules: 'keep.example##.mine',
         enabledLists: ['easylist'],
+        privacy: {},
       },
+    });
+    // Learned from the network: this user had granted the permission learning once needed.
+    const name = (await indexedDB.databases())[0]?.name ?? '';
+    await new Promise<void>((done, fail) => {
+      const open = indexedDB.open(name);
+      open.onerror = () => fail(new Error('no database'));
+      open.onsuccess = () => {
+        const tx = open.result.transaction('trackers', 'readwrite');
+        tx.objectStore('trackers').put({
+          domain: 'tracker.example',
+          sites: ['a.example'],
+          signals: ['cookie'],
+          firstSeen: Date.now(),
+          lastSeen: Date.now(),
+        });
+        tx.oncomplete = () => done();
+      };
     });
   });
   await context.close();
@@ -201,16 +236,23 @@ test('files replaced between browser runs still get the new rules and keep the s
     .toContain('scriptlets');
   const state = await worker.evaluate(async () => {
     const { settings } = (await chrome.storage.local.get('settings')) as {
-      settings: { customRules: string; version: number };
+      settings: {
+        customRules: string;
+        version: number;
+        privacy: { learnTrackers: boolean };
+      };
     };
     return {
       custom: settings.customRules,
       version: settings.version,
+      learns: settings.privacy.learnTrackers,
+      listens: chrome.webRequest.onHeadersReceived.hasListeners(),
       rulesets: await chrome.declarativeNetRequest.getEnabledRulesets(),
     };
   });
   expect(state.custom).toBe('keep.example##.mine');
   expect(state.version).toBe(5);
+  expect([state.learns, state.listens]).toEqual([true, true]);
   expect(state.rulesets).toContain('ublock-unbreak');
   await context.close();
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

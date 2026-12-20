@@ -8,8 +8,6 @@ import {
 } from '../engines/brain/nano-judge.ts';
 import { L } from '../shared/i18n.ts';
 import { Toggle } from './Toggle.tsx';
-import { PermissionNote } from './Permission.tsx';
-import { REQUEST_PERMISSIONS } from '../shared/permissions.ts';
 import { send, type Api } from '../shared/messages.ts';
 import type { Settings } from '../shared/types.ts';
 
@@ -85,7 +83,8 @@ export function Brain({
       {model && (
         <label className="row">
           <span>
-            {L('Gizleme eşiği', 'Hiding threshold')}: {Math.round(model.threshold * 100)}%
+            <span>{L('Gizleme eşiği', 'Hiding threshold')}</span>:{' '}
+            {Math.round(model.threshold * 100)}%
           </span>
           <input
             type="range"
@@ -204,13 +203,17 @@ export function Brain({
           'When AX-Brain hides an ad the lists missed, it notes the server that delivered the ad’s frame, image or video. If that server’s ads are hidden on 3 different sites, it is blocked everywhere. Shared CDNs, players, sign-in and payment sites are never learned; if a page breaks or you say AX-Brain was wrong on a site, what it learned there is forgotten and the block is lifted. List exceptions always come first.',
         )}
       </p>
-      <PermissionNote
-        perms={REQUEST_PERMISSIONS}
-        why={L(
-          'Öğrenme kapalı: istekleri görmek için tarayıcıdan isteğe bağlı “webRequest” izni gerekiyor.',
-          'Learning is off: seeing requests needs the optional “webRequest” browser permission.',
-        )}
+      <Toggle
+        label={L('İzleyicileri ağ davranışından öğren', 'Learn trackers from network behavior')}
+        checked={settings.privacy.learnTrackers}
+        onChange={(on) => void guard(() => send('privacy/set', { privacy: { learnTrackers: on } }))}
       />
+      <p className="note">
+        {L(
+          'Arka plan bunun için her yanıtta uyanır ve izleyicinin görüldüğü siteleri bu cihazda tutar, bu yüzden varsayılan olarak kapalıdır.',
+          'The background wakes on every response for this and keeps, on this device, the sites a tracker was seen on, so it is off by default.',
+        )}
+      </p>
       {info && info.trackers.length === 0 ? (
         <p className="note">{L('Henüz yok.', 'None yet.')}</p>
       ) : (

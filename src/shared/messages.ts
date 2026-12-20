@@ -1,3 +1,4 @@
+import { parseUi, PAUSE_MINUTES, type PauseMinutes, type UiSettings } from './ui.ts';
 import type {
   CustomRulesResult,
   DefaultLevel,
@@ -25,6 +26,7 @@ import {
   THRESHOLD_MIN,
   type BrainModel,
 } from '../engines/brain/brain.ts';
+import type { PopupMode } from '../engines/popup/click.ts';
 import type { TrackerView } from '../engines/brain/trackers.ts';
 import { BRANDS } from '../engines/security/page-checks.ts';
 import { MAX_MATRIX_RULES, matrixLine, parseMatrix } from '../engines/core/matrix.ts';
@@ -51,7 +53,7 @@ export interface Api {
   'global/set': { req: { enabled: boolean }; res: Settings };
   'site/setPaused': { req: { site: string; paused: boolean }; res: Settings };
   /** The site misbehaves: protection off for a while, and back on by itself. */
-  'site/pauseBriefly': { req: { site: string }; res: Settings };
+  'site/pauseBriefly': { req: { site: string; minutes: PauseMinutes }; res: Settings };
   /** Internal: pauses whose time is up end. */
   'site/expirePauses': { req: NoPayload; res: Settings };
   'site/setProfile': { req: { site: string; profile: Partial<SiteProfile> }; res: Settings };
@@ -82,9 +84,20 @@ export interface Api {
   'cosmetic/dom': { req: DomFeatures; res: { extended: ExtendedRule[] } };
   /** The user middle/ctrl-clicked or right-clicked a link: a new tab for it is not a popup. */
   'popup/userOpen': { req: { url: string }; res: null };
+  /** A window the user seems to have asked for was blocked; its host, '' without an address. */
+  'popup/blocked': { req: { host: string }; res: null };
+  /** "Open" on the page's notice; the second time, the site is allowed and `allowed` says so. */
+  'popup/openBlocked': { req: { url: string }; res: { allowed: boolean } };
+  /** From the page's notice: whether windows may open on the site of the sender's tab. */
+  'popup/allowHere': { req: { allowed: boolean }; res: null };
+  'popup/setAllowed': { req: { site: string; allowed: boolean }; res: Settings };
   'privacy/set': { req: { privacy: Partial<PrivacySettings> }; res: Settings };
   'video/set': { req: { video: Partial<VideoSettings> }; res: Settings };
   'theme/set': { req: { theme: Theme }; res: Settings };
+  /** Colour of the panel and popup, and what the popup shows. */
+  'ui/set': { req: { ui: Partial<UiSettings> }; res: Settings };
+  /** Whether the icon shows how much was blocked. */
+  'badge/set': { req: { count: boolean }; res: Settings };
   /** Sponsor segments of a YouTube video; empty unless the user turned SponsorBlock on. */
   'video/segments': { req: { videoId: string }; res: SegmentPlan };
   /** YouTube showed its ad blocker warning in this tab; the tab backs off. Only counted. */
@@ -182,6 +195,9 @@ export const CONTENT_TYPES: ReadonlySet<MessageType> = new Set<MessageType>([
   'picker/add',
   'picker/cancel',
   'popup/userOpen',
+  'popup/blocked',
+  'popup/openBlocked',
+  'popup/allowHere',
   'consent/msg',
   'security/insecurePassword',
   'security/passwordElsewhere',
@@ -207,6 +223,14 @@ const BRAIN_BREAKS: readonly BrainBreak[] = [
   'empty-content',
   'scroll-locked',
 ];
+
+const POPUP_MODES: readonly PopupMode[] = ['relaxed', 'balanced', 'strict'];
+
+export const isTheme = (v: unknown): v is Theme => v === 'dark' || v === 'light' || v === 'system';
+
+export function isPopupMode(v: unknown): v is PopupMode {
+  return POPUP_MODES.includes(v as PopupMode);
+}
 
 const FINGERPRINT_LEVELS: readonly FingerprintLevel[] = ['off', 'standard', 'strict'];
 
@@ -250,7 +274,8 @@ function parsePrivacy(raw: unknown): Partial<PrivacySettings> | null {
       k === 'clickToLoad' ||
       k === 'blockThirdPartyScripts' ||
       k === 'clearSiteData' ||
-      k === 'detailedReports';
+      k === 'detailedReports' ||
+      k === 'learnTrackers';
     if (flag && typeof v === 'boolean') {
       out[k] = v;
     } else if (k === 'fingerprint' && isFingerprintLevel(v)) {
@@ -417,8 +442,13 @@ export function parseMessage(raw: unknown): Message | null {
       const raw = m.shields as Record<string, unknown>;
       const shields: Partial<ShieldSettings> = {};
       for (const [key, value] of Object.entries(raw)) {
-        if ((key !== 'cosmetic' && key !== 'popups') || typeof value !== 'boolean') return null;
-        shields[key] = value;
+        if (key === 'popupMode' && isPopupMode(value)) shields.popupMode = value;
+        else if (
+          (key === 'cosmetic' || key === 'popups' || key === 'popupNotice') &&
+          typeof value === 'boolean'
+        )
+          shields[key] = value;
+        else return null;
       }
       return { type: m.type, shields };
     }
@@ -428,8 +458,12 @@ export function parseMessage(raw: unknown): Message | null {
       return typeof m.enabled === 'boolean' ? { type: m.type, enabled: m.enabled } : null;
     case 'site/expirePauses':
       return { type: m.type };
-    case 'site/pauseBriefly':
-      return isValidSite(m.site) ? { type: m.type, site: m.site } : null;
+    case 'site/pauseBriefly': {
+      const minutes = m.minutes === undefined ? 30 : (m.minutes as PauseMinutes);
+      return isValidSite(m.site) && PAUSE_MINUTES.includes(minutes)
+        ? { type: m.type, site: m.site, minutes }
+        : null;
+    }
     case 'site/setPaused':
       return isValidSite(m.site) && typeof m.paused === 'boolean'
         ? { type: m.type, site: m.site, paused: m.paused }
@@ -508,9 +542,18 @@ export function parseMessage(raw: unknown): Message | null {
       return typeof m.id === 'string' && typeof m.enabled === 'boolean'
         ? { type: m.type, id: m.id, enabled: m.enabled }
         : null;
+    case 'popup/blocked':
+      return m.host === '' || isValidSite(m.host) ? { type: m.type, host: m.host } : null;
+    case 'popup/allowHere':
+      return typeof m.allowed === 'boolean' ? { type: m.type, allowed: m.allowed } : null;
+    case 'popup/setAllowed':
+      return isValidSite(m.site) && typeof m.allowed === 'boolean'
+        ? { type: m.type, site: m.site, allowed: m.allowed }
+        : null;
     case 'userList/add':
     case 'userList/remove':
     case 'popup/userOpen':
+    case 'popup/openBlocked':
     case 'security/proceed':
       return isUrl(m.url) ? { type: m.type, url: m.url } : null;
     case 'userList/setEnabled':
@@ -532,7 +575,13 @@ export function parseMessage(raw: unknown): Message | null {
       return video ? { type: m.type, video } : null;
     }
     case 'theme/set':
-      return m.theme === 'dark' || m.theme === 'light' ? { type: m.type, theme: m.theme } : null;
+      return isTheme(m.theme) ? { type: m.type, theme: m.theme } : null;
+    case 'ui/set': {
+      const ui = parseUi(m.ui);
+      return ui ? { type: m.type, ui } : null;
+    }
+    case 'badge/set':
+      return typeof m.count === 'boolean' ? { type: m.type, count: m.count } : null;
     case 'stats/get':
       return m.days === 7 || m.days === 30 ? { type: m.type, days: m.days } : null;
     case 'settings/import':

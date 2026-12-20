@@ -2,12 +2,7 @@ import { parseMessage } from '../shared/messages.ts';
 import { createDefaultModel, MAX_DRIFT } from '../engines/brain/brain.ts';
 import { describe, expect, it, vi } from 'vitest';
 import type { NanoAvailability } from '../background/nano.ts';
-import {
-  BRIEF_PAUSE_MS,
-  createRouter,
-  MAX_USER_LISTS,
-  type SenderContext,
-} from '../background/router.ts';
+import { createRouter, MAX_USER_LISTS, type SenderContext } from '../background/router.ts';
 import type { ListsView, Segment, Settings } from '../shared/types.ts';
 import { DEFAULT_SITE_PROFILE, defaultSettings } from '../storage/settings.ts';
 
@@ -57,12 +52,17 @@ function setup(initial: Partial<Settings> = {}) {
     cosmeticStart: vi.fn(async () => [{ id: 1, ast: {} }]),
     cosmeticDom: vi.fn(async () => []),
     noteUserOpen: vi.fn(),
+    countPopupOpen: vi.fn(async () => 1),
+    popupBlocked: vi.fn(async () => undefined),
     tabReport: vi.fn(async () => ({
       site: null,
       url: null,
       hosts: [],
       consent: null,
       brain: null,
+      popups: [],
+      reloaded: false,
+      blocked: 0,
       risk: { level: 'none' as const, findings: [], official: null },
     })),
     consent: vi.fn(async () => null),
@@ -128,6 +128,46 @@ const ui: SenderContext = { kind: 'ui', url: 'chrome-extension://x/popup.html' }
 const page = (url: string, tabUrl = url): SenderContext => ({ kind: 'content', url, tabUrl });
 
 describe('router', () => {
+  it('lets a page allow pop-ups for its own tab only, and never from a private window', async () => {
+    const { route, get } = setup();
+    const frame = page('https://frame.other.example/', 'https://www.shop.example/a');
+    await route({ type: 'popup/allowHere', allowed: true }, { ...frame, incognito: true });
+    expect(get().popupAllow).toEqual([]);
+    await route({ type: 'popup/allowHere', allowed: true }, frame);
+    await route({ type: 'popup/allowHere', allowed: true }, frame);
+    expect(get().popupAllow).toEqual(['shop.example']);
+    await route({ type: 'popup/allowHere', allowed: false }, frame);
+    expect(get().popupAllow).toEqual([]);
+    await route({ type: 'popup/allowHere', allowed: true }, frame);
+    await expect(
+      route({ type: 'popup/setAllowed', site: 'evil.example', allowed: true }, frame),
+    ).rejects.toThrow();
+    await route({ type: 'popup/setAllowed', site: 'shop.example', allowed: false }, ui);
+    expect(get().popupAllow).toEqual([]);
+  });
+
+  it('allows a site once the user opened its blocked windows twice', async () => {
+    const { route, deps, get } = setup();
+    const shop = { ...page('https://www.shop.example/a'), tabId: 3 };
+    const open = { type: 'popup/openBlocked' as const, url: 'https://id.example/x' };
+    expect(await route(open, shop)).toEqual({ allowed: false });
+    expect(deps.noteUserOpen).toHaveBeenCalledWith(shop.tabId, open.url);
+    deps.countPopupOpen.mockResolvedValue(2);
+    // A private window leaves no trace, and a frame cannot speak for the site around it.
+    expect(await route(open, { ...shop, incognito: true })).toEqual({ allowed: false });
+    const frame = { ...shop, url: 'https://frame.other.example/' };
+    expect(await route(open, frame)).toEqual({ allowed: false });
+    expect(deps.countPopupOpen).toHaveBeenCalledTimes(1);
+    expect(get().popupAllow).toEqual([]);
+    expect(await route(open, shop)).toEqual({ allowed: true });
+    expect(get().popupAllow).toEqual(['shop.example']);
+    // After "Undo" the count has moved on, so the site is not allowed again behind the user's back.
+    await route({ type: 'popup/allowHere', allowed: false }, shop);
+    deps.countPopupOpen.mockResolvedValue(3);
+    expect(await route(open, shop)).toEqual({ allowed: false });
+    expect(get().popupAllow).toEqual([]);
+  });
+
   it('reports popup state for the current site', async () => {
     const { route } = setup({ pausedSites: ['example.com'] });
     await expect(
@@ -400,14 +440,14 @@ describe('router', () => {
 
   it('pauses a site for a while and brings protection back by itself', async () => {
     const { route, deps, get } = setup();
-    await route({ type: 'site/pauseBriefly', site: 'a.example' }, ui);
+    await route({ type: 'site/pauseBriefly', site: 'a.example', minutes: 30 }, ui);
     expect(get().pausedSites).toEqual(['a.example']);
     expect(deps.schedulePauseEnd).toHaveBeenCalledExactlyOnceWith(get().pauseUntil['a.example']);
 
     await route({ type: 'site/expirePauses' }, ui);
     expect(get().pausedSites).toEqual(['a.example']);
 
-    vi.useFakeTimers({ now: Date.now() + BRIEF_PAUSE_MS + 1 });
+    vi.useFakeTimers({ now: Date.now() + 30 * 60_000 + 1 });
     try {
       await route({ type: 'site/expirePauses' }, ui);
     } finally {
@@ -419,7 +459,7 @@ describe('router', () => {
 
   it('keeps a pause the user chose, even over a temporary one', async () => {
     const { route, get } = setup();
-    await route({ type: 'site/pauseBriefly', site: 'a.example' }, ui);
+    await route({ type: 'site/pauseBriefly', site: 'a.example', minutes: 30 }, ui);
     await route({ type: 'site/setPaused', site: 'a.example', paused: true }, ui);
     expect(get().pauseUntil).toEqual({});
     await route({ type: 'site/expirePauses' }, ui);
@@ -689,6 +729,10 @@ describe('router', () => {
     await route({ type: 'theme/set', theme: 'light' }, ui);
     expect(get().theme).toBe('light');
     expect(deps.apply).not.toHaveBeenCalled();
+    await route({ type: 'badge/set', count: false }, ui);
+    expect(get().badgeCount).toBe(false);
+    // Redraws the number on every tab.
+    expect(deps.apply).toHaveBeenCalledTimes(1);
     await expect(route({ type: 'settings/import', data: { enabled: false } }, ui)).rejects.toThrow(
       'Geçersiz',
     );
@@ -701,7 +745,7 @@ describe('router', () => {
     );
     expect(get().enabled).toBe(false);
     expect(deps.restoreStats).toHaveBeenCalledWith({ rows: [], events: [] });
-    expect(deps.apply).toHaveBeenCalledOnce();
+    expect(deps.apply).toHaveBeenCalledTimes(2);
     expect(deps.applyFilters).toHaveBeenCalledOnce();
     await expect(route({ type: 'stats/get', days: 7 }, page('https://evil.com/'))).rejects.toThrow(
       'not allowed',

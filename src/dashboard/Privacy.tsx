@@ -5,8 +5,6 @@ import { currentProfile, PROFILES, profileSettings } from '../shared/privacy-pro
 import type { PrivacyProfile } from '../shared/privacy-profiles.ts';
 import type { FingerprintLevel, PrivacySettings, Settings } from '../shared/types.ts';
 import { Toggle } from './Toggle.tsx';
-import { PermissionNote } from './Permission.tsx';
-import { askPermissions, REQUEST_PERMISSIONS } from '../shared/permissions.ts';
 
 const LEVELS: { value: FingerprintLevel; label: string }[] = [
   { value: 'off', label: L('Kapalı', 'Off') },
@@ -291,13 +289,7 @@ export function Privacy({
           'Detailed reports and daily statistics',
         )}
         checked={privacy.detailedReports}
-        onChange={(on) => {
-          // The browser asks for the permission only inside this click.
-          if (!on) return set({ detailedReports: false });
-          void askPermissions(REQUEST_PERMISSIONS).then(
-            (ok) => ok && set({ detailedReports: true }),
-          );
-        }}
+        onChange={(on) => set({ detailedReports: on })}
       />
       <p className="note">
         {L(
@@ -305,15 +297,6 @@ export function Privacy({
           'Keeps the domain list in the popup and the blocked-request counter in Overview. The background wakes on every request for this, so it is off by default. Blocking does not depend on it.',
         )}
       </p>
-      {privacy.detailedReports && (
-        <PermissionNote
-          perms={REQUEST_PERMISSIONS}
-          why={L(
-            'Raporlar duruyor: tarayıcının isteğe bağlı “webRequest” izni verilmemiş.',
-            'Reports are paused: the optional “webRequest” browser permission is not granted.',
-          )}
-        />
-      )}
 
       <label className="field">
         <span>{L('Parmak izi koruması', 'Fingerprint protection')}</span>

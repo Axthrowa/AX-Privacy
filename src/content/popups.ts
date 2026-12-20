@@ -1,26 +1,37 @@
 import {
   POPUP_ARM_MS,
   callersOf,
+  isAccountLabel,
   isForeignPopup,
   isLinkHijack,
   isScriptLink,
   isTabUnder,
   isTabUnderRedirect,
   shouldBlockOpen,
+  type PopupMode,
 } from '../engines/popup/click.ts';
 import { decoy } from '../engines/popup/decoy.ts';
 import { guardLeavePrompt } from '../engines/popup/leave.ts';
+import { POPUP_BLOCKED_EVENT } from '../engines/popup/notice.ts';
 import { allowsNotificationPrompt, isAdServiceWorker, rateLimiter } from '../engines/popup/push.ts';
 
 // uBO Lite's prevent-window-open (scriptlets.js) blocks window.open and answers with a decoy
 // iframe, because popunder scripts copy open from a fresh iframe's contentWindow. Replacing only
 // the page's window.open leaves that copy native. Evidence: ev_34a69f1ecdaaa5a7bc08ef03583cb72f38391c87339d59cbe78685c2aff8e1a7.
 const guarded = new WeakSet<Window>();
+// Set by a one-line file registered before this one (engines/core/control.ts), gone before the page runs.
+const preset = self as { __axPopupMode?: PopupMode };
+const mode = preset.__axPopupMode ?? 'balanced';
+delete preset.__axPopupMode;
 let armedUntil = 0;
 let clickedHref: string | null = null;
 let clickedNewTab = false;
 let overlay = false;
 let onControl = false;
+let label = '';
+/** The next steps of a sign-in (choose an account, confirm a code) open windows of their own. */
+const SIGN_IN_MS = 2 * 60_000;
+let signInUntil = 0;
 /** When this tab last opened a new tab after the user's click; tab-unders redirect it then. */
 let openedTabAt = 0;
 
@@ -31,13 +42,27 @@ function noteNewTab(): void {
 
 /** The one decision every way of opening a tab goes through. */
 function isAdWindow(dest: string): boolean {
-  return (
-    Date.now() < armedUntil &&
-    shouldBlockOpen(location.href, dest, clickedHref, overlay, {
-      onControl,
-      callers: callersOf(new Error().stack),
-    })
-  );
+  if (Date.now() >= armedUntil) return false;
+  const styles = document.querySelectorAll<HTMLLinkElement>('link[rel~=stylesheet][href]');
+  const click = {
+    onControl,
+    callers: callersOf(new Error().stack),
+    label,
+    styleHosts: Array.from(styles, (l) => l.href),
+  };
+  // Only buttons: an ad script hooks clicks anywhere, and a hijacked link shows what was wanted.
+  const signingIn = onControl && !clickedHref && Date.now() < signInUntil;
+  const proof = mode === 'balanced' && signingIn ? 'relaxed' : mode;
+  if (!shouldBlockOpen(location.href, dest, clickedHref, overlay, click, proof)) return false;
+  if (!overlay && (onControl || clickedHref)) noteBlocked(dest);
+  return true;
+}
+
+/** Tells the notice (popup-notice.ts); a click on empty space asked for nothing, so it stays quiet. */
+function noteBlocked(dest: string): void {
+  const url = dest && URL.canParse(dest, location.href) ? new URL(dest, location.href).href : '';
+  const detail = JSON.stringify({ url, show: onControl && !clickedHref });
+  document.dispatchEvent(new CustomEvent(POPUP_BLOCKED_EVENT, { detail }));
 }
 
 const opensNewTab = (target: string | null) =>
@@ -177,6 +202,14 @@ function isControl(target: EventTarget | null): boolean {
   );
 }
 
+/** What the clicked control says, by its text or its accessible name. */
+function labelOf(target: EventTarget | null): string {
+  if (!(target instanceof Element)) return '';
+  const el = target.closest(`a[href],${CONTROLS}`) ?? target;
+  const name = el.getAttribute('aria-label') ?? el.getAttribute('title');
+  return (name || el.textContent || (el instanceof HTMLInputElement ? el.value : '')).trim();
+}
+
 const onPlayer = (x: number, y: number) =>
   document.elementsFromPoint(x, y).some((el) => el instanceof HTMLVideoElement);
 
@@ -197,6 +230,7 @@ function arm(e: MouseEvent): void {
       clickedHref = null;
       overlay = false;
       onControl = false;
+      label = '';
     }
     if (
       link instanceof HTMLAnchorElement &&
@@ -215,6 +249,8 @@ function arm(e: MouseEvent): void {
   clickedNewTab = link instanceof HTMLAnchorElement && opensNewTab(link.getAttribute('target'));
   // A player's own buttons sit on the video: clicks there never ask for a new window.
   onControl = scriptLink || (isControl(e.target) && !onPlayer(e.clientX, e.clientY));
+  label = onControl || href !== null ? labelOf(e.target) : '';
+  if (isAccountLabel(label)) signInUntil = Date.now() + SIGN_IN_MS;
   if (clickedNewTab && e.type === 'click') openedTabAt = Date.now();
   overlay =
     link instanceof HTMLAnchorElement &&
@@ -231,6 +267,16 @@ function arm(e: MouseEvent): void {
 for (const type of ['pointerdown', 'mousedown', 'click', 'auxclick'] as const) {
   addEventListener(type, arm, true);
 }
+
+// Typing, not focus: a page can focus a hidden password field by itself.
+addEventListener(
+  'input',
+  (e) => {
+    if (e.isTrusted && e.target instanceof HTMLInputElement && e.target.type === 'password')
+      signInUntil = Date.now() + SIGN_IN_MS;
+  },
+  true,
+);
 
 /**
  * Tab-under: the clicked link opens in a new tab and the page sends this tab to an ad by script,

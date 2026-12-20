@@ -7,6 +7,11 @@ const SAVE_DELAY_MS = 500;
 const key = (tabId: number) => `tab:${tabId}`;
 /** Vectors kept per page for unlearning; more hides than this are counted only. */
 const MAX_BRAIN_FEATURES = 20;
+const MAX_POPUPS = 10;
+/** Two reloads of one page this close together read as "it does not work"… */
+const RELOAD_GAP_MS = 60_000;
+/** …and say so for this long. */
+const RELOAD_SHOWN_MS = 2 * 60_000;
 
 interface Entry {
   site: string | null;
@@ -26,10 +31,13 @@ interface Entry {
   /** Brand a sign-in page on `url` claimed without being on its domains. */
   loginBrand?: { url: string; brand: string };
   /** Like `insecureUrl`, the page URL expires it when navigation events are not watched. */
+  popups?: { url: string; hosts: string[] };
+  /** Last reload of `url`, and whether another came shortly before it. */
+  reload?: { url: string; at: number; again: boolean };
   brain?: { url: string; count: number; reasons: Record<string, number>; features: number[][] };
 }
 
-export type PageReport = Omit<TabReport, 'risk' | 'brain'> & {
+export type PageReport = Omit<TabReport, 'risk' | 'brain' | 'blocked'> & {
   insecurePassword: boolean;
   passwordTarget: string | null;
   supportScam: boolean;
@@ -83,7 +91,9 @@ export class TabReports {
 
   /** A new top-level document: forget the previous page. */
   navigated(tabId: number, url: string): void {
+    const reload = this.tabs.get(tabId)?.reload;
     this.tabs.set(tabId, {
+      ...(reload && { reload }),
       site: siteKey(url),
       url,
       hosts: {},
@@ -171,6 +181,22 @@ export class TabReports {
     this.touch(tabId);
   }
 
+  async popupBlocked(tabId: number, url: string, host: string): Promise<void> {
+    const e = await this.entry(tabId);
+    if (e.popups?.url !== url) e.popups = { url, hosts: [] };
+    const { hosts } = e.popups;
+    if (hosts.includes(host) || hosts.length >= MAX_POPUPS) return;
+    hosts.push(host);
+    this.touch(tabId);
+  }
+
+  async reloaded(tabId: number, url: string, now = Date.now()): Promise<void> {
+    const e = await this.entry(tabId);
+    const again = e.reload?.url === url && now - e.reload.at <= RELOAD_GAP_MS;
+    e.reload = { url, at: now, again };
+    this.touch(tabId);
+  }
+
   /** The vectors AX-Brain hid on this page, handed over once for unlearning. */
   async takeBrainFeatures(tabId: number): Promise<number[][]> {
     const e = await this.entry(tabId);
@@ -180,7 +206,7 @@ export class TabReports {
     return features;
   }
 
-  async report(tabId: number, currentUrl?: string): Promise<PageReport> {
+  async report(tabId: number, currentUrl?: string, now = Date.now()): Promise<PageReport> {
     const e = await this.entry(tabId);
     const hosts = Object.values(e.hosts).sort(
       (a, b) =>
@@ -204,6 +230,12 @@ export class TabReports {
         e.passwordTarget && (e.passwordUrl === undefined || e.passwordUrl === currentUrl)
           ? e.passwordTarget
           : null,
+      popups:
+        e.popups && (currentUrl === undefined || e.popups.url === currentUrl)
+          ? [...e.popups.hosts]
+          : [],
+      reloaded:
+        !!e.reload?.again && e.reload.url === currentUrl && now - e.reload.at <= RELOAD_SHOWN_MS,
       brain:
         e.brain && (currentUrl === undefined || e.brain.url === currentUrl)
           ? { count: e.brain.count, reasons: e.brain.reasons }
@@ -228,8 +260,7 @@ export function setTabReports(reports: TabReports, on: boolean): void {
     stopReports = null;
     return;
   }
-  // Without the optional webRequest permission there is nothing to listen to.
-  if (stopReports || !(chrome.webRequest as typeof chrome.webRequest | undefined)) return;
+  if (stopReports) return;
   const completed = (d: chrome.webRequest.OnCompletedDetails) => {
     if (d.tabId >= 0 && d.type !== 'main_frame') void reports.request(d.tabId, d.url);
   };

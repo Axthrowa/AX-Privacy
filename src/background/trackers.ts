@@ -166,36 +166,44 @@ export async function forgetAdSite(site: string): Promise<void> {
   if (changed) hooks?.changed();
 }
 
-/**
- * Third-party responses: a Set-Cookie or a visitor ID in the URL counts as tracking on the page's
- * site. Private windows teach nothing. `changed` runs when a domain moves to cookie or block, so the
- * rules can be rebuilt.
- */
-let listening = false;
+/** `changed` runs when a domain moves to cookie or block, so the rules can be rebuilt. */
 export function installTrackerLearning(gate: () => Promise<LearnGate>, changed: () => void): void {
   hooks = { gate, changed };
-  // webRequest is optional: without it nothing is learned from the network (page notes need a
-  // record from the network first). Called again when the permission is granted.
-  if (listening || !(chrome.webRequest as typeof chrome.webRequest | undefined)) return;
-  listening = true;
-  chrome.webRequest.onHeadersReceived.addListener(
-    (d) => {
-      if (d.type === 'main_frame') return;
-      // Firefox names the page as documentUrl instead of initiator.
-      const site = siteKey(d.initiator ?? (d as { documentUrl?: string }).documentUrl);
-      const domain = siteKey(d.url);
-      if (!site || !domain || site === domain) return;
-      const signals: TrackerSignal[] = [];
-      if (d.responseHeaders?.some((h) => h.name.toLowerCase() === 'set-cookie')) {
-        signals.push('cookie');
-      }
-      if (hasIdParam(d.url)) signals.push('id-param');
-      if (!signals.length) return;
-      void (async () => {
-        if (await isIncognito(d)) return;
-        await record(domain, site, signals, false);
-      })().catch(() => undefined);
-    },
+  chrome.tabs.onRemoved.addListener((tabId) => incognitoTabs.delete(tabId));
+}
+
+/**
+ * A third-party response with a Set-Cookie or a visitor ID in its address counts as tracking on the
+ * page's site. Private windows teach nothing.
+ */
+function onHeaders(d: chrome.webRequest.OnHeadersReceivedDetails): undefined {
+  if (d.type === 'main_frame') return;
+  // Firefox names the page as documentUrl instead of initiator.
+  const site = siteKey(d.initiator ?? (d as { documentUrl?: string }).documentUrl);
+  const domain = siteKey(d.url);
+  if (!site || !domain || site === domain) return;
+  const signals: TrackerSignal[] = [];
+  if (d.responseHeaders?.some((h) => h.name.toLowerCase() === 'set-cookie')) {
+    signals.push('cookie');
+  }
+  if (hasIdParam(d.url)) signals.push('id-param');
+  if (!signals.length) return;
+  void (async () => {
+    if (await isIncognito(d)) return;
+    await record(domain, site, signals, false);
+  })().catch(() => undefined);
+}
+
+/**
+ * Wakes the worker for every response of every page, so it runs only on request. Without it nothing
+ * is learned from the network (page notes need a record from the network first).
+ */
+export function setNetworkLearning(on: boolean): void {
+  const event = chrome.webRequest.onHeadersReceived;
+  if (!on) return event.removeListener(onHeaders);
+  if (event.hasListener(onHeaders)) return;
+  event.addListener(
+    onHeaders,
     { urls: ['http://*/*', 'https://*/*'] },
     // Chromium hides Set-Cookie without extraHeaders; Firefox has no such option and refuses it.
     (chrome.webRequest as { OnHeadersReceivedOptions?: { EXTRA_HEADERS?: string } })
@@ -203,10 +211,9 @@ export function installTrackerLearning(gate: () => Promise<LearnGate>, changed: 
       ? ['responseHeaders', 'extraHeaders']
       : ['responseHeaders'],
   );
-  chrome.tabs.onRemoved.addListener((tabId) => incognitoTabs.delete(tabId));
 }
 
-/** The permission was taken back: its listeners are gone with the API. */
-export function trackerLearningStopped(): void {
-  listening = false;
+/** Whether anything was ever learned from the network, not only from ads AX-Brain hid. */
+export async function learnedFromNetwork(): Promise<boolean> {
+  return [...(await load()).values()].some((r) => r.signals.some((sig) => sig !== 'ad'));
 }

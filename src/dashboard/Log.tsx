@@ -94,8 +94,8 @@ export function Log() {
       <PermissionNote
         perms={LOG_PERMISSIONS}
         why={L(
-          'Günlük için tarayıcının isteğe bağlı “webRequest” ve “declarativeNetRequestFeedback” izinleri gerekiyor.',
-          'The log needs the optional “webRequest” and “declarativeNetRequestFeedback” browser permissions.',
+          'Günlük için tarayıcının isteğe bağlı “declarativeNetRequestFeedback” izni gerekiyor.',
+          'The log needs the optional “declarativeNetRequestFeedback” browser permission.',
         )}
       />
       {granted && (

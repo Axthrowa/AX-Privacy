@@ -26,7 +26,7 @@ Chromium tabanlı tarayıcılar (Brave, Chrome, Edge) ve Firefox için Manifest 
 - 48 özellikli öğe puanlama ve paketle gelen küçük bir MLP (48 → 32 → 1, saf TypeScript, ağ isteği yok).
 - Ağırlıklar çevrimdışı eğitilir ve yalnız siteye göre ayrılmış test setinde kalite kapısını geçerse pakete girer: kesinlik ≥ %98, yanlış gizleme ≤ %0,5. 5.0 ağırlıkları: kesinlik %98,8, yanlış gizleme %0,036, duyarlılık %49.
 - Kullanıcının kendi işaretlemeleri yalnız kişisel bir başlığı eğitir; paketteki ağırlıklar değişmez.
-- Ağ davranışından izleyici öğrenimi (isteğe bağlı `webRequest` izniyle) ve isteğe bağlı cihaz içi Gemini Nano hakemi.
+- Ağ davranışından izleyici öğrenimi (varsayılan kapalı) ve isteğe bağlı cihaz içi Gemini Nano hakemi.
 - Her gizleme açıklanabilir ve tek tek geri alınabilir; bozulma bekçisi sayfayı bozan gizlemeyi geri çeker.
 
 ### Gizlilik
@@ -74,7 +74,7 @@ Ayrıntı: [docs/KURULUM.md](docs/KURULUM.md).
 | Telemetri | Yok. E2E testi, gezinme, popup ve panel boyunca eklentinin hiçbir dış adrese istek atmadığını doğrular. |
 | Dış bağlantı | Yalnız ayarlarda açık olan filtre listelerinin güncellemesi. |
 | Veri | Ziyaret edilen adresler ve çerezler dışarı gönderilmez; AX-Brain verisi yerel depoda kalır. |
-| İzinler | `activeTab`, `alarms`, `browsingData`, `declarativeNetRequest`, `offscreen`, `privacy`, `storage`, `scripting`, `tabs`, `webNavigation` ve tüm siteler. `webRequest` ve `declarativeNetRequestFeedback` isteğe bağlı; yalnız kullanıcı açınca istenir. |
+| İzinler | `activeTab`, `alarms`, `browsingData`, `contextMenus`, `declarativeNetRequest`, `offscreen`, `privacy`, `storage`, `scripting`, `tabs`, `webNavigation`, `webRequest` (yalnız izleme, simge sayacı için) ve tüm siteler. `declarativeNetRequestFeedback` isteğe bağlı; yalnız filtre günlüğü açılınca istenir. |
 
 Ayrıntı: [docs/PRIVACY.md](docs/PRIVACY.md).
 
@@ -87,7 +87,8 @@ npm run build             # dist/chrome ve dist/firefox
 npm run check             # tsc + eslint + prettier + vitest
 npm run e2e               # Playwright uçtan uca testleri (Brave)
 npm run pack              # dist/ax-privacy-<sürüm>-{chrome,firefox}.zip
-npm run release           # listeleri indir, derle, denetle, paketle
+npm run release           # listeleri indir, derle, denetle, sürüm kapısından geçir, paketle
+npm run gate              # sürüm kapısı: giriş pencereleri açılır, pop-under'lar açılmaz
 ```
 
 Mimari: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

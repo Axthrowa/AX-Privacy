@@ -116,6 +116,7 @@ export const CONTENT_SCRIPT_FILES = {
   'fp-noise': 'content/fp-noise.js',
   'fp-strict': 'content/fp-strict.js',
   popups: 'content/popups.js',
+  'popup-notice': 'content/popup-notice.js',
   scriptlets: 'content/scriptlets.js',
   'scriptlets-delta': 'content/scriptlets-delta.js',
   gpc: 'content/gpc.js',
@@ -147,6 +148,10 @@ export const fpSeedFile = (d: number) => `content/fp-seed/${d.toString(16)}.js`;
 /** Which of its jobs the ad-time script does, spelled the same way: a file per job, run first. */
 export const AD_MODES = ['mute', 'speed'] as const;
 export const adModeFile = (m: (typeof AD_MODES)[number]) => `content/ad-mode/${m}.js`;
+
+/** The pop-up guard's mode, the same way; the default needs no file. */
+export const POPUP_MODE_FILES = ['relaxed', 'strict'] as const;
+export const popupModeFile = (m: (typeof POPUP_MODE_FILES)[number]) => `content/popup-mode/${m}.js`;
 
 /** A random ordered pick of distinct seed digits. */
 export function newFpSeed(random: () => number = Math.random): number[] {
@@ -640,6 +645,25 @@ export function contentScripts(
   const genericCustom = /^(?:~[^#\n]*)?##/m.test(s.customRules);
   const onlyBuiltin = !genericCustom && !s.userLists.some((l) => l.enabled);
   if (onlyBuiltin) cosmetic.js = [GENERIC_TOKENS_JS, CONTENT_SCRIPT_FILES.cosmetic];
+  const popupGuard = (): chrome.scripting.RegisteredContentScript[] => {
+    const guard = notOnGov(script('popups', 'MAIN'));
+    const { popupMode } = s.shields;
+    const allowed = s.popupAllow.flatMap(sitePatterns);
+    return [
+      {
+        ...guard,
+        js: [...(popupMode === 'balanced' ? [] : [popupModeFile(popupMode)]), ...(guard.js ?? [])],
+        excludeMatches: [...(guard.excludeMatches ?? []), ...allowed],
+      },
+      {
+        ...guard,
+        id: 'popups-allowed',
+        js: [popupModeFile('relaxed'), ...(guard.js ?? [])],
+        matches: allowed,
+      },
+      ...(s.shields.popupNotice ? [notOnGov(script('popup-notice'))] : []),
+    ];
+  };
   const scripts = [
     ...(s.shields.cosmetic
       ? [
@@ -648,7 +672,7 @@ export function contentScripts(
           notOnGov(script('brain-signals', 'MAIN', undefined, 'network', 'brain')),
         ]
       : []),
-    ...(s.shields.popups ? [notOnGov(script('popups', 'MAIN'))] : []),
+    ...(s.shields.popups ? popupGuard() : []),
     scriptlets,
     ...(scriptletDelta
       ? [script('scriptlets-delta', 'ISOLATED', undefined, 'network', 'scriptlets')]

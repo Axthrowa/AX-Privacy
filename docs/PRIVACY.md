@@ -10,6 +10,7 @@ Sürüm 5.8.2. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar 
 | Günlük sayaçlar            | IndexedDB, 30 gün | Sayaçları sıfırlayınca veya süre dolunca            |
 | Güvenlik günlüğü (son 50)  | `storage.local`   | Sayaçlarla birlikte veya eklenti kalkınca           |
 | Sekme raporu               | `storage.session` | Sekme kapanınca; tarayıcı kapanınca oturum da biter |
+| Engellenen penceresini açtığınız siteler (sayı) | `storage.session` | Tarayıcı kapanınca; gizli pencerede tutulmaz |
 | "Yine de devam et" izni    | Oturum DNR kuralı | Tarayıcı kapanınca                                  |
 | Eklediğiniz filtre listesi | IndexedDB         | Listeyi kaldırınca                                  |
 | AX-Brain kişisel modeli    | `storage.local`   | AX-Brain panelinden sıfırlayınca veya eklenti kalkınca |
@@ -17,7 +18,7 @@ Sürüm 5.8.2. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar 
 
 Yedek dosyası (`ax-privacy-settings.json`) sizin indirdiğiniz bir dosyadır. `isBrave` alanını içermez. İstatistik satırları dosyadaysa içe aktarınca geri yazılır.
 
-Filtre günlüğü yalnız açık panel sekmesinin belleğindedir ve isteğe bağlı `webRequest` izni ister; sekme kapanınca biter. Gemini Nano hakemi açılırsa soru tarayıcının cihaz içi modeline gider, ağa çıkmaz. AX-Brain'in paketle gelen ağırlıkları çevrimdışı eğitilmiştir; eğitim verisi pakette yoktur.
+Filtre günlüğü yalnız açık panel sekmesinin belleğindedir ve isteğe bağlı `declarativeNetRequestFeedback` izni ister; simge sayacı için engellenen adreslerin yalnız karması oturum belleğinde, sekme kapanana kadar durur; sekme kapanınca biter. Gemini Nano hakemi açılırsa soru tarayıcının cihaz içi modeline gider, ağa çıkmaz. AX-Brain'in paketle gelen ağırlıkları çevrimdışı eğitilmiştir; eğitim verisi pakette yoktur.
 
 ## Dışarı giden istekler
 

@@ -1084,3 +1084,33 @@ body.popup main.popup-container {
     animation-iteration-count: 1 !important;
   }
 }
+
+.header-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-view {
+  display: inline-flex;
+  padding: 5px;
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.btn-view:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+/* Points at what a click does: fold the popup up, or open it. */
+.btn-view:not(.is-compact) .icon {
+  transform: rotate(180deg);
+}
+
+.site-card .btn-ghost {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}

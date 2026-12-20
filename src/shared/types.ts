@@ -1,11 +1,13 @@
+import type { UiSettings } from './ui.ts';
 import type { ListStats } from '../engines/adblock/network.ts';
+import type { PopupMode } from '../engines/popup/click.ts';
 import type { StatsView } from '../engines/core/stats.ts';
 import type { RiskReport } from '../engines/security/heuristics.ts';
 import type { SkipMode, SponsorCategory } from './sponsor.ts';
 
 export type { StatsView };
 
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'light' | 'system';
 
 export type DefaultLevel = 'optimal' | 'full';
 
@@ -81,6 +83,11 @@ export interface PrivacySettings {
    * service worker awake while any page loads, so they are off unless asked for.
    */
   detailedReports: boolean;
+  /**
+   * AX-Brain learns trackers from what third parties do across sites. It reads the headers of every
+   * response and keeps site names on this device, so it runs only when asked for.
+   */
+  learnTrackers: boolean;
 }
 
 export interface VideoSettings {
@@ -146,6 +153,10 @@ export interface ShieldSettings {
   cosmetic: boolean;
   /** Pop-up, pop-under, same-tab redirect, push prompt and leave-prompt guards. */
   popups: boolean;
+  /** How much proof the pop-up guard needs before it blocks a window. */
+  popupMode: PopupMode;
+  /** Say so on the page when a window a button opens is blocked. */
+  popupNotice: boolean;
 }
 
 export interface Settings {
@@ -158,6 +169,10 @@ export interface Settings {
   enabled: boolean;
   /** Sites (eTLD+1 or IP) where protection is paused. */
   pausedSites: string[];
+  /** Sites (eTLD+1 or IP) that may open windows; only clear pop-unders are stopped there. */
+  popupAllow: string[];
+  /** Show on the icon how many different addresses were blocked on the page. */
+  badgeCount: boolean;
   /** Enabled built-in filter list IDs (see `filters/catalog.ts`). */
   enabledLists: string[];
   /** User filter rules, network and cosmetic, one per line. */
@@ -169,6 +184,7 @@ export interface Settings {
   privacy: PrivacySettings;
   video: VideoSettings;
   theme: Theme;
+  ui: UiSettings;
   shields: ShieldSettings;
   /** Advanced mode: dynamic filtering rules `site target type action` (engines/core/matrix.ts). */
   matrix: { on: boolean; rules: string[] };
@@ -207,6 +223,12 @@ export interface TabReport {
   hosts: HostReport[];
   consent: ConsentReport | null;
   brain: BrainReport | null;
+  /** Hosts of the windows blocked on this page; '' for a window without an address. */
+  popups: string[];
+  /** The user reloaded this page twice in a row moments ago: something on it may not work. */
+  reloaded: boolean;
+  /** The number on the icon. */
+  blocked: number;
   risk: RiskReport;
 }
 

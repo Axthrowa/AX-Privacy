@@ -5,7 +5,12 @@ export const PROFILES: readonly PrivacyProfile[] = ['balanced', 'strict', 'paran
 /** What a profile decides; per-page reports, the language/time zone switch and site lists stay the user's. */
 type ProfileKeys = Exclude<
   keyof PrivacySettings,
-  'detailedReports' | 'hideLocale' | 'clearSiteData' | 'keepSiteData' | 'scriptSites'
+  | 'detailedReports'
+  | 'learnTrackers'
+  | 'hideLocale'
+  | 'clearSiteData'
+  | 'keepSiteData'
+  | 'scriptSites'
 >;
 
 /**

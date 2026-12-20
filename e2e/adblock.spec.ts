@@ -485,38 +485,47 @@ test('pausing a site lifts network blocking there', async ({ context, extensionI
   await expect(page.locator('.adsbygoogle-box')).toBeVisible();
 });
 
-test.describe('badge count', () => {
-  test.use({ grantOptional: true });
-
-  test('the badge count starts over when a page changes its address by script', async ({
-    context,
-    extensionId,
-    worker,
-  }) => {
-    const dash = await dashboard(context, extensionId);
-    await saveCustom(dash, '||blocked.nexus-test.example^');
-    await expect(dash.getByText('1 ağ kuralı')).toBeVisible();
-    const page = await openPage(context, worker);
-    // Read with the feedback permission, which this run grants; users need not grant it.
-    const badge = () =>
-      worker.evaluate(async () => {
-        const [tab] = (await chrome.tabs.query({})).filter((t) => t.url?.includes('site.nexus'));
-        return chrome.action.getBadgeText({ tabId: tab?.id });
-      });
-    for (const f of ['a', 'b', 'c']) {
-      expect(await loadScript(page, `${host('blocked.nexus-test.example')}/${f}.js`)).toBe('error');
-    }
-    await expect.poll(badge).toBe('3');
-    // Like YouTube moving to the next video: same document, new address.
-    await page.evaluate(() => history.pushState(null, '', '/next'));
-    await expect.poll(badge).not.toBe('3');
-    expect(await loadScript(page, `${host('blocked.nexus-test.example')}/d.js`)).toBe('error');
-    await expect.poll(badge).toBe('1');
-    // A fragment is no new page.
-    await page.evaluate(() => history.pushState(null, '', '/next#part'));
-    expect(await loadScript(page, `${host('blocked.nexus-test.example')}/e.js`)).toBe('error');
-    await expect.poll(badge).toBe('2');
-  });
+test('the number on the icon counts each blocked address once per page', async ({
+  context,
+  extensionId,
+  worker,
+}) => {
+  const dash = await dashboard(context, extensionId);
+  await saveCustom(dash, '||blocked.nexus-test.example^');
+  await expect(dash.getByText('1 ağ kuralı')).toBeVisible();
+  const page = await openPage(context, worker);
+  const badge = () =>
+    worker.evaluate(async () => {
+      const [tab] = (await chrome.tabs.query({})).filter((t) => t.url?.includes('site.nexus'));
+      return chrome.action.getBadgeText({ tabId: tab?.id });
+    });
+  const blocked = async (file: string) =>
+    expect(await loadScript(page, `${host('blocked.nexus-test.example')}/${file}`)).toBe('error');
+  for (const f of ['a', 'b', 'c']) await blocked(`${f}.js`);
+  await expect.poll(badge).toBe('3');
+  // What made the number climb on sites without ads: one tracker asked again and again, and
+  // measurements sent in the background.
+  for (let i = 0; i < 5; i++) await blocked(`a.js?n=${i}`);
+  await page.evaluate(async (tracker) => {
+    for (let i = 0; i < 5; i++) await fetch(`${tracker}/log${i}`).catch(() => undefined);
+  }, host('blocked.nexus-test.example'));
+  await page.waitForTimeout(1000);
+  expect(await badge()).toBe('3');
+  // Like YouTube moving to the next video: same document, new address.
+  await page.evaluate(() => history.pushState(null, '', '/next'));
+  await expect.poll(badge).not.toBe('3');
+  await blocked('d.js');
+  await expect.poll(badge).toBe('1');
+  // A fragment is no new page.
+  await page.evaluate(() => history.pushState(null, '', '/next#part'));
+  await blocked('e.js');
+  await expect.poll(badge).toBe('2');
+  await page.reload();
+  await expect.poll(badge).toBe('');
+  await blocked('a.js');
+  await expect.poll(badge).toBe('1');
+  await dash.evaluate(() => chrome.runtime.sendMessage({ type: 'badge/set', count: false }));
+  await expect.poll(badge).toBe('');
 });
 
 test('a "disable your ad blocker" wall is taken down and the page scrolls again', async ({

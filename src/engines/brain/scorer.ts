@@ -10,6 +10,7 @@ import {
   type BrainModel,
   type FeatureContext,
 } from './brain.ts';
+import { isSignInBox } from './sign-in-box.ts';
 import { extractRichFeatures, richProbability, SHIPPED_MLP, type Mlp } from './rich.ts';
 
 /**
@@ -271,5 +272,9 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
     }
   }
 
+  // Read last: few elements get here with a score, and this looks at every button in them.
+  if (score > 0 && !reasons.includes('ad-identifier') && isSignInBox(el, currentRoot)) {
+    return excluded('sign-in-box');
+  }
   return { score, reasons, shouldHide: score >= HIDE_SCORE };
 }

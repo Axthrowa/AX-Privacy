@@ -2,6 +2,50 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.1.1
+
+- **Google ve Facebook giriş pencereleri artık kapanmıyor.** Adresinde `=popup` geçen her pencere kesin reklam sayılıyordu; Google (`ux_mode=popup`), Facebook (`display=popup`) ve Notion giriş pencerelerini tam da böyle adlandırır. Artık yalnız reklam adlı parametreler (`creativeId=popup`, `ad_format=popup`) ve `popunder` sayılır. Deezer, Duolingo, TikTok, Dropbox ve Notion'da eklentili ve eklentisiz karşılaştırılarak bulundu.
+- **Facebook ile giriş betiği yükleniyor.** Brave Unbreak listesi Facebook ve X betiklerini engeller, sonra `$tag=fb-embeds` ve `$tag=twitter-embeds` istisnalarıyla geri açar; istisnalar derlenirken atılıyordu. Yan etkisi: Facebook düğmesi olan siteler Facebook'a, gömülü gönderisi olan siteler X'e yeniden bağlanabilir. Bunu istemeyenler Gizlilik sayfasındaki "tıklayınca yükle" seçeneğini açabilir; Sıkı profilde zaten açıktır.
+- **`node e2e/login-check.ts`** gerçek giriş sayfalarını eklentili ve eklentisiz karşılaştırır; hiçbir şey yazmaz, giriş yapmaz.
+
+## 6.1.0
+
+- **Giriş sırasında pencereler açılır:** bir giriş düğmesine basınca ya da şifre alanına yazınca, o sayfadaki düğmeler 2 dakika pencere açabilir (hesap seçme, kod onaylama). Kesin reklam pencereleri ve boş yere tıklayınca açılanlar yine engellenir. Sıkı kipte değişiklik yok.
+- **Yanlış engel kendini düzeltir:** aynı sitede engellenen pencereyi iki kez "Aç" ile açarsanız site izinlilere eklenir. Bildirim bunu söyler ve "Geri al" düğmesi verir. Sayım yalnız bellekte tutulur, tarayıcı kapanınca silinir; gizli pencerede yapılmaz.
+- **"Bu sitede bir şey mi bozuk?"** bir sayfayı bir dakika içinde iki kez yenileyip popup'ı açarsanız, bozan katmanı bulan sihirbaz en üstte önerilir. Sade popup'ta da görünür.
+- **Sorun raporu** bu sayfada engellenen adres sayısını ve engellenen pencerelerin sitelerini de içerir. Yine hiçbir yere gönderilmez ve sayfa adresi yazılmaz.
+- **Sürüm kapısı:** `npm run release`, giriş pencereleri açılmıyorsa ya da pop-under kaçıyorsa paketlemez (`npm run gate`).
+
+## 6.0.0
+
+- **Panel menüsü gruplandı:** Koruma, Gizlilik, Güvenlik ve Araçlar.
+- **Ayar arama:** menünün üstündeki kutu sayfaları ve ayarları bulur; Enter ilgili ayara götürür. "cerez" yazınca "Çerez" de bulunur.
+- **Görünüm sayfası:** tema (koyu, açık, sistemle aynı), renk (mavi, yeşil, mor, turuncu), simge sayacı, popup'ta görünecek kartlar.
+- **Pencereler sayfası:** pop-up ayarları Reklam sayfasından ayrıldı. Engellenen pencere bildirimi kapatılabilir.
+- **Sade popup:** sağ üstteki ok popup'ı site, ana anahtar, kısa duraklatma ve sayaçlara indirir; seçim hatırlanır. Güvenlik uyarıları ve engellenen pencereler her zaman görünür.
+- **"Giriş çalışmıyor" düğmesi:** o sitede korumayı 10 dakika kapatır, sayfayı yeniler ve kendiliğinden geri açar. 30 dakika ve 1 saat seçenekleri de var; popup korumanın ne zaman döneceğini yazar.
+- **Sayaç kartı:** popup'taki kural sayısının yerinde bu sayfada engellenen adres sayısı var.
+- **Klavye ve sağ tık:** Alt+Shift+P duraklatır ya da sürdürür, Alt+Shift+H öğe seçtirir, Alt+Shift+L giriş için 10 dakika duraklatır. Aynı işlemler ve "Bu sitede pencerelere izin ver" sağ tık menüsünde. Yeni `contextMenus` izni bunun için.
+
+## 5.9.3
+
+- **Simge sayacı reklamsız sitelerde artmaz:** sayıyı tarayıcı tutuyordu ve hiçbir şey engellemeyen başlık kurallarını, aynı adresin her tekrarını da sayıyordu. Canlı Gemini sayfasında simge 2 dakikada 330'a çıkarken gerçekte engellenen istek 17, farklı adres 2 idi. Artık eklenti sayıyor: sayfada engellenen her farklı adres ve kapatılan pencere bir kez. Arka plandaki ölçüm istekleri (`fetch`, `sendBeacon`) engellenir ama sayılmaz. Aynı sayfada yeni sayı 1 ve sabit. Sayılar bu yüzden öncekinden çok küçüktür; engelleme azalmadı.
+- **Sayaç kapatılabilir:** panelin Özet sayfasında "Simgede engellenen sayısını göster". Popup, sayfadaki sayının ne anlama geldiğini yazar.
+- **`webRequest` izni zorunlu oldu:** sayaç bunsuz çalışamaz. İzin yalnız izler, engellemez; ayrıntılı raporlar artık ayrıca izin istemez.
+- **Ağdan izleyici öğrenme ayrı bir ayar:** eskiden bu iznin verilmesiyle açılıyordu. Şimdi panelin AX-Brain sayfasında, varsayılan kapalı. Daha önce ağdan öğrenmiş kurulumlarda açık kalır.
+
+## 5.9.2
+
+- **Sayfa içi giriş kutuları gizlenmez:** AX-Brain sabit duran, üstte açılan ve "devam et" yazan her kutuyu reklama benzetiyordu. Artık telefon, tek kullanımlık kod ya da kullanıcı adı alanı olan kutulara, "Giriş yap" ve "Google ile devam et" düğmelerine, Google, Apple ve Facebook giriş çerçevelerine dokunmuyor. Giriş penceresinin parçaları (ör. QR kodu) da korunur. Kutudaki bir bağlantı başka bir siteye ya da reklam adresine gidiyorsa veya kutu reklam adı taşıyorsa koruma geçmez: "Giriş yap" yazan bahis reklamları gizlenmeye devam eder.
+- **İstediğiniz pencere açık kalır:** "Giriş yap", "Öde" ya da "Paylaş" düğmesine bastıktan sonraki 2 saniyede açılan kutu gizlenmez.
+
+## 5.9.0
+
+- **Giriş ve ödeme pencereleri açılır:** pop-up kalkanı, tanımadığı bir betiğin ya da adresin açtığı her pencereyi reklam sayıyordu. Artık giriş işaretlerine bakıyor: OAuth, OpenID ve SAML adresleri; "Giriş yap", "Google ile devam et", "Öde", "Paylaş" gibi düğme yazıları; bilinen giriş SDK'ları; sayfanın stil dosyalarını da sunan kendi CDN'i. Yerel test sayfasındaki 6 giriş akışının 5.8.2 hiçbirini açmıyordu, 5.9.0 altısını da açıyor. Pop-under adresleri, sayfayı kaplayan katmanlar ve boş alana tıklayınca açılan pencereler engellenmeye devam eder.
+- **Engel artık sessiz değil:** bir düğmenin açtığı pencere engellenirse sağ altta 8 saniyelik bir bildirim çıkar: "Aç" ve "Bu sitede izin ver ve yenile". Popup'ta engellenen pencereler ve aynı izin anahtarı görünür. Gizli pencerede site izni kaydedilmez.
+- **Hassasiyet ayarı:** panelin Reklam sayfasında Gevşek / Dengeli / Sıkı. Dengeli varsayılandır; Sıkı eski davranışa yakındır.
+- **Bağlantıdan girişe yönlendirme:** sitenin "/login" bağlantısı tanınmayan bir kimlik sağlayıcının OAuth adresine gidiyorsa artık geri çevrilmez.
+
 ## 5.8.2
 
 - **YouTube'da simge sayacı yayın boyunca artmaz:** üçüncü taraflara giden ayrıntılı tarayıcı bilgisini (Client Hints) silen kural her `fetch` isteğine uygulanıyordu. Canlı yayının birkaç saniyede bir gelen her video parçası (`googlevideo.com`) ve kaydırınca yüklenen her simge, engellenmediği halde sayaca ekleniyordu. Kural artık yalnız bu bilgiyi okuyabilen üçüncü taraf betiklere ve çerçevelere uygulanıyor. YouTube'un izleme kayıtları (`log_event`, `play.google.com/log`) gerçekten engellendiği için oturum açıkken kaydırırken sayılmaya devam eder.

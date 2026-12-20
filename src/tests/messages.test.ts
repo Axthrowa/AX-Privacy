@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMessage, senderKind } from '../shared/messages.ts';
+import { CONTENT_TYPES, parseMessage, senderKind } from '../shared/messages.ts';
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop';
 const ORIGIN = `chrome-extension://${ID}/`;
@@ -99,9 +99,42 @@ describe('parseMessage', () => {
       type: 'shields/set',
       shields: { popups: false },
     });
+    expect(parseMessage({ type: 'shields/set', shields: { popupMode: 'strict' } })).toEqual({
+      type: 'shields/set',
+      shields: { popupMode: 'strict' },
+    });
+    expect(parseMessage({ type: 'shields/set', shields: { popupMode: 'max' } })).toBeNull();
+    expect(parseMessage({ type: 'shields/set', shields: { popupMode: true } })).toBeNull();
     expect(parseMessage({ type: 'shields/set', shields: { popups: 'no' } })).toBeNull();
     expect(parseMessage({ type: 'shields/set', shields: { evil: true } })).toBeNull();
     expect(parseMessage({ type: 'shields/set' })).toBeNull();
+  });
+  it('checks pop-up notes and permissions', () => {
+    expect(parseMessage({ type: 'popup/blocked', host: 'id.example' })).toEqual({
+      type: 'popup/blocked',
+      host: 'id.example',
+    });
+    expect(parseMessage({ type: 'popup/blocked', host: '' })).toEqual({
+      type: 'popup/blocked',
+      host: '',
+    });
+    expect(parseMessage({ type: 'popup/blocked', host: '<img>' })).toBeNull();
+    const here = { type: 'popup/allowHere', allowed: false };
+    expect(parseMessage(here)).toEqual(here);
+    expect(parseMessage({ type: 'popup/allowHere' })).toBeNull();
+    const open = { type: 'popup/openBlocked', url: 'https://id.example/x' };
+    expect(parseMessage(open)).toEqual(open);
+    expect(parseMessage({ ...open, url: 5 })).toBeNull();
+    expect(CONTENT_TYPES.has('popup/openBlocked')).toBe(true);
+    expect(parseMessage({ type: 'popup/setAllowed', site: 'a.example', allowed: true })).toEqual({
+      type: 'popup/setAllowed',
+      site: 'a.example',
+      allowed: true,
+    });
+    expect(parseMessage({ type: 'popup/setAllowed', site: '*', allowed: true })).toBeNull();
+    // A page can ask for its own site only; naming one is for the extension's pages.
+    expect(CONTENT_TYPES.has('popup/allowHere')).toBe(true);
+    expect(CONTENT_TYPES.has('popup/setAllowed')).toBe(false);
   });
   it('rejects unknown types and wrong field types', () => {
     expect(parseMessage(null)).toBeNull();
@@ -146,6 +179,30 @@ describe('parseMessage', () => {
       theme: 'light',
     });
     expect(parseMessage({ type: 'theme/set', theme: 'neon' })).toBeNull();
+    expect(parseMessage({ type: 'badge/set', count: false })).toEqual({
+      type: 'badge/set',
+      count: false,
+    });
+    expect(parseMessage({ type: 'badge/set', count: 1 })).toBeNull();
+    expect(parseMessage({ type: 'theme/set', theme: 'system' })).not.toBeNull();
+    for (const ui of [{ accent: 'green' }, { compact: true }, { hiddenCards: ['lists'] }])
+      expect(parseMessage({ type: 'ui/set', ui })).toEqual({ type: 'ui/set', ui });
+    for (const ui of [
+      { accent: 'neon' },
+      { compact: 1 },
+      { hiddenCards: ['site'] },
+      { x: 1 },
+      null,
+    ])
+      expect(parseMessage({ type: 'ui/set', ui })).toBeNull();
+    const shields = { type: 'shields/set', shields: { popupNotice: false } };
+    expect(parseMessage(shields)).toEqual(shields);
+    const pause = { type: 'site/pauseBriefly', site: 'a.com' };
+    expect(parseMessage(pause)).toEqual({ ...pause, minutes: 30 });
+    expect(parseMessage({ ...pause, minutes: 10 })).toEqual({ ...pause, minutes: 10 });
+    expect(parseMessage({ ...pause, minutes: 9999 })).toBeNull();
+    const learn = { type: 'privacy/set', privacy: { learnTrackers: true } };
+    expect(parseMessage(learn)).toEqual(learn);
     expect(
       parseMessage({ type: 'site/setProfile', site: 'a.com', profile: { network: false } }),
     ).toEqual({ type: 'site/setProfile', site: 'a.com', profile: { network: false } });

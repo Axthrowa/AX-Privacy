@@ -134,6 +134,20 @@ describe('compileFilter', () => {
     });
   });
 
+  it("keeps the exceptions Brave's list ties to settings that are on by default", () => {
+    // Without them only the block beside them is left, and no site can sign in with Facebook.
+    expect(rule('@@||connect.facebook.net^*/sdk.js$tag=fb-embeds')).toEqual(
+      rule('@@||connect.facebook.net^*/sdk.js'),
+    );
+    expect(rule('@@||platform.twitter.com^$tag=twitter-embeds').action.type).toBe('allow');
+    for (const line of [
+      '@@||licdn.com^$tag=linked-in-embeds',
+      '||x.example^$tag=fb-embeds',
+      '@@||x.example^$tag',
+    ])
+      expect(reason(line), line).toBe('tag');
+  });
+
   it('maps exceptions, $important and $document to DNR precedence', () => {
     const allow = rule('@@||cdn.example^$script');
     const important = rule('||ads.example^$important');

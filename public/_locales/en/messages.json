@@ -1,5 +1,14 @@
 {
   "description": {
     "message": "Ad, tracker and threat protection that runs on your computer."
+  },
+  "commandPause": {
+    "message": "Pause or resume this site"
+  },
+  "commandPick": {
+    "message": "Pick an element and hide it"
+  },
+  "commandSignIn": {
+    "message": "Pause for 10 minutes to sign in"
   }
 }

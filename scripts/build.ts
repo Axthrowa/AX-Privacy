@@ -8,6 +8,8 @@ import {
   AD_MODES,
   adModeFile,
   FP_SEED_DIGITS,
+  POPUP_MODE_FILES,
+  popupModeFile,
   fpSeedFile,
   YT_SPONSORED_CSS,
   YT_SPONSORED_HIDE_CSS,
@@ -101,6 +103,11 @@ for (const m of AD_MODES) {
     `(self.__axAdModes ??= []).push('${m}');
 `,
   );
+}
+
+await mkdir(resolve(chromeOut, 'content/popup-mode'), { recursive: true });
+for (const m of POPUP_MODE_FILES) {
+  await writeFile(resolve(chromeOut, popupModeFile(m)), `self.__axPopupMode = '${m}';\n`);
 }
 
 // package.json is the one place the version is written; both manifests take it from there.
