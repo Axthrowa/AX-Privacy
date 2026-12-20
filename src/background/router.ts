@@ -323,7 +323,7 @@ export function createRouter(deps: RouterDeps) {
               ? [...new Set([...s.enabledLists, msg.id])]
               : s.enabledLists.filter((id) => id !== msg.id),
           }),
-          'filters',
+          'all',
         );
         return view(next);
       }

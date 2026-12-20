@@ -276,6 +276,7 @@ test('built-in rulesets are enabled and block a real tracker URL', async ({ cont
   ).toEqual([
     'adguard-tr',
     'adguard-urltracking',
+    'ax-compat',
     'brave-unbreak',
     'easylist',
     'easyprivacy',
@@ -319,6 +320,7 @@ test('turning a list off in the dashboard lets its requests through', async ({
     .toEqual([
       'adguard-tr',
       'adguard-urltracking',
+      'ax-compat',
       'brave-unbreak',
       'ublock-badware',
       'ublock-quick-fixes',

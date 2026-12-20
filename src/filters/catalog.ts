@@ -19,8 +19,11 @@ export interface BuiltinList {
   /**
    * One hostname per line. 'domains': blocked outright, pages too (`||host^$all`).
    * 'hosts': only what a page loads from it (`||host^`).
+   * 'exceptions': filter syntax of which only the exceptions count, so it can never block or hide.
    */
-  format?: 'domains' | 'hosts';
+  format?: 'domains' | 'hosts' | 'exceptions';
+  /** Kept in this repository: the build reads the file, installed copies read `url`. */
+  file?: string;
   /** Refreshed only with a new extension build: its server refuses requests from the browser. */
   buildOnly?: true;
   /** Ships `+js()` rules, compiled to `scriptlets/<id>.js`. */
@@ -200,6 +203,18 @@ export const BUILTIN_LISTS: readonly BuiltinList[] = [
     license: 'CC0-1.0 / MIT',
     defaultEnabled: true,
     format: 'domains',
+  },
+  {
+    // Fixes for our own wrong blocks, the pop-up guard's included, without waiting for a release.
+    id: 'ax-compat',
+    name: L('AX Uyumluluk (site onarımı)', 'AX Compatibility (site fixes)'),
+    category: 'ads',
+    url: 'https://raw.githubusercontent.com/Axthrowa/AX-Privacy/main/filters/ax-compat.txt',
+    file: 'filters/ax-compat.txt',
+    homepage: 'https://github.com/Axthrowa/AX-Privacy',
+    license: 'GPL-3.0',
+    defaultEnabled: true,
+    format: 'exceptions',
   },
 ];
 

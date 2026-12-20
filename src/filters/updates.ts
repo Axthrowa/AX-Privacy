@@ -12,6 +12,12 @@ export const MIN_SIZE_RATIO = 0.5;
 /** One hostname per line becomes filter syntax; the other lists already are. */
 export function listText(list: BuiltinList, raw: string): string {
   if (!list.format) return raw;
+  if (list.format === 'exceptions') {
+    return raw
+      .split(/\r?\n/)
+      .filter((l) => /^(?:!|@@)/.test(l) || (l.includes('#@#') && !l.includes('#@#+js(')))
+      .join('\n');
+  }
   const suffix = list.format === 'domains' ? '$all' : '';
   return raw
     .split(/\r?\n/)

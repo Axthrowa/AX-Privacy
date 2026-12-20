@@ -130,6 +130,11 @@
         "id": "urlhaus",
         "enabled": true,
         "path": "rulesets/urlhaus.json"
+      },
+      {
+        "id": "ax-compat",
+        "enabled": true,
+        "path": "rulesets/ax-compat.json"
       }
     ]
   },

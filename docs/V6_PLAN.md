@@ -151,7 +151,7 @@ Trendyol'da 60 saniye kaydırma: sayı yalnız yeni tekil kaynak gelince artar. 
 - [ ] `hasCloseNoForm` (`brain.ts:364`): telefon alanı ve kimlik sağlayıcı düğmesi "form" sayılır.
 - [x] **İstenen içerik kuralı:** gerçek bir tıklamadan sonraki 2 saniyede beliren katman kullanıcının istediği şeydir; AX-Brain onu gizlemez. `brain-scan.ts` içindeki `lastUserAction` bunun için zaten tutuluyor.
 - [ ] Yeni model ağırlığı gerekiyorsa `scripts/brain-train.ts` kapısına "giriş kutusu" negatif örnekleri eklenir (kesinlik ≥ %98, yanlış gizleme ≤ %0,5 kapısı değişmez).
-- [ ] Liste kaynaklı gizlemeler için site istisnaları veri dosyasına yazılır (Faz 5.1).
+- [x] Liste kaynaklı gizlemeler için site istisnaları veri dosyasına yazılır (Faz 5.1).
 
 ### Kabul ölçütü
 
@@ -214,12 +214,12 @@ Panelde bugün 14 sayfa var. Yan menü dört başlıkta toplanır: **Koruma** (�
 
 ## Faz 5 — Yenilikler (6.0.0 ve sonrası)
 
-> **Durum: 2, 3, 4, 5 ve 7. maddeler 6.1.0'da yapıldı, şu farklarla.**
+> **Durum: 2, 3, 4, 5 ve 7. maddeler 6.1.0'da, 1. madde 6.2.0'da yapıldı, şu farklarla.**
 >
-> - **1 yapılmadı:** her kurulumun düzenli okuyacağı, herkese açık bir dosya gerekir; nerede yayınlanacağı açık bir karardır.
+> - **1:** `compat.json` yerine filtre söz dizimiyle yazılan `filters/ax-compat.txt`; böylece mevcut liste hattı olduğu gibi kullanılır. Dosya bu depoda durur, kurulumlar onu `main` dalından okur. Yalnız istisnalar geçerlidir. Sitenin kendi CDN adları yok: 5.9.0'daki giriş kanıtları gereksiz kıldı.
 > - **3:** işaret, bir dakika içinde iki yenilemedir; "engel sayısı > 0" aranmaz. Arka plan istekleri sayaca girmez, ama siteyi en çok onların engellenmesi bozar.
 > - **4:** odak değil yazma sayılır, çünkü sayfa gizli bir şifre alanına kendisi odaklanabilir. Yalnız düğme tıklamaları gevşer.
-> - **5:** `npm run gate`. `release.yml` (etiketle yayın) bu kapıyı çalıştırmaz; Linux'ta denenmedi.
+> - **5:** `npm run gate`. 6.2.0'dan beri `release.yml` (etiketle yayın) de çalıştırır; Linux'ta henüz denenmedi.
 > - **6 yapılmadı:** İstatistik sayfasında 7 ve 30 günlük görünüm zaten var; "tahmini tasarruf" ölçülmeyen bir sayı olur.
 > - **7:** rapor pencerelerin sitelerini ve engellenen sayısını içerir, karar nedenini içermez.
 

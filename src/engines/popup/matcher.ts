@@ -74,6 +74,17 @@ function hostOf(url: string): string | null {
   }
 }
 
+/** Sites a `@@*$popup,domain=…` filter lets open any window. */
+export function popupSites(rules: readonly CompiledRule[]): string[] {
+  const sites = rules
+    .filter(({ action, condition: c }) => {
+      const anyTarget = !c.regexFilter && !c.requestDomains && /^\**$/.test(c.urlFilter ?? '');
+      return action.type === 'allow' && anyTarget;
+    })
+    .flatMap((r) => r.condition.initiatorDomains ?? []);
+  return [...new Set(sites)].sort();
+}
+
 /** Highest priority match wins; at equal priority an exception beats a block, as in DNR. */
 export function createPopupMatcher(rules: readonly CompiledRule[]): PopupMatcher {
   const compiled = rules.map(compileRule).filter((r): r is Compiled => r !== null);

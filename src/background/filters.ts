@@ -5,7 +5,7 @@ import { AD_HIDING } from '../engines/core/ad-hosts.ts';
 import { COSMETIC_ENGINE_CONFIG } from '../engines/adblock/engine-config.ts';
 import { compileList, type CompiledRule } from '../engines/adblock/network.ts';
 import { CONTROL_RULE_IDS } from '../engines/core/control.ts';
-import { createPopupMatcher, type PopupMatcher } from '../engines/popup/matcher.ts';
+import { createPopupMatcher, popupSites, type PopupMatcher } from '../engines/popup/matcher.ts';
 import { BUILTIN_LISTS } from '../filters/catalog.ts';
 import { safeCosmeticLines, splitRules } from '../filters/custom.ts';
 import { buildDynamicRules, MAX_FILTER_RULES, type SourceReport } from '../filters/dynamic.ts';
@@ -212,6 +212,15 @@ export async function cosmeticEngine(s: Settings): Promise<FiltersEngine | null>
   return engineCache.engine;
 }
 
+const popupRulesOf = async (id: string) =>
+  (await liveUpdate(id))?.popupRules ??
+  (await fetchPackaged<CompiledRule[]>(`rulesets/${id}.popup.json`, 'json'));
+
+/** Sites whose windows our own compatibility list lets open. */
+export async function compatPopups(s: Settings): Promise<string[]> {
+  return s.enabledLists.includes('ax-compat') ? popupSites(await popupRulesOf('ax-compat')) : [];
+}
+
 export async function popupMatcher(s: Settings): Promise<PopupMatcher> {
   const key = cacheKey(s, await userFetchTimes(s));
   if (popupCache?.key !== key) {
@@ -220,13 +229,7 @@ export async function popupMatcher(s: Settings): Promise<PopupMatcher> {
       for (const l of await userListLines(s)) {
         rules.push(...compileList(l.lines, { allowRegex: true }).popupRules);
       }
-      for (const id of s.enabledLists) {
-        const update = await liveUpdate(id);
-        rules.push(
-          ...(update?.popupRules ??
-            (await fetchPackaged<CompiledRule[]>(`rulesets/${id}.popup.json`, 'json'))),
-        );
-      }
+      for (const id of s.enabledLists) rules.push(...(await popupRulesOf(id)));
       return createPopupMatcher(rules);
     })();
     popupCache = { key, matcher };

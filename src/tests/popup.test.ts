@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { compileList } from '../engines/adblock/network.ts';
-import { createPopupMatcher, urlFilterToRegExp } from '../engines/popup/matcher.ts';
+import { createPopupMatcher, popupSites, urlFilterToRegExp } from '../engines/popup/matcher.ts';
 
 const matcher = (...lines: string[]) =>
   createPopupMatcher(compileList(lines, { allowRegex: true }).popupRules);
+
+describe('popupSites', () => {
+  it('reads the sites whose windows may all open, not single allowed addresses', () => {
+    const { popupRules } = compileList(
+      [
+        '@@*$popup,domain=shop.example|bank.example',
+        '@@||login.example^$popup,domain=other.example',
+        '@@||login.example^$popup',
+        '||ads.example^$popup,domain=blocked.example',
+      ],
+      { allowRegex: true },
+    );
+    expect(popupSites(popupRules)).toEqual(['bank.example', 'shop.example']);
+  });
+});
 
 describe('urlFilterToRegExp', () => {
   it('implements DNR anchors, wildcards and separators', () => {

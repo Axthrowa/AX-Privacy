@@ -33,6 +33,7 @@ describe('normalizeSettings', () => {
       'ublock-badware',
       'ublock-resource-abuse',
       'urlhaus',
+      'ax-compat',
     ]);
   });
 
@@ -41,8 +42,10 @@ describe('normalizeSettings', () => {
     expect(old.enabledLists).toContain('ublock-unbreak');
     expect(old.enabledLists).not.toContain('ublock');
     const v3 = normalizeSettings({ version: 3, enabledLists: ['easylist'] });
-    expect(v3.enabledLists).toEqual(['easylist', 'ublock-resource-abuse']);
-    const later = normalizeSettings({ version: 4, enabledLists: ['easylist'] });
+    expect(v3.enabledLists).toEqual(['easylist', 'ublock-resource-abuse', 'ax-compat']);
+    const v5 = normalizeSettings({ version: 5, enabledLists: ['easylist'] });
+    expect(v5.enabledLists).toEqual(['easylist', 'ax-compat']);
+    const later = normalizeSettings({ version: 6, enabledLists: ['easylist'] });
     expect(later.enabledLists).toEqual(['easylist']);
   });
 
@@ -76,7 +79,7 @@ describe('normalizeSettings', () => {
   it('keeps valid fields, dedupes and sorts sites, drops invalid ones', () => {
     expect(
       normalizeSettings({
-        version: 4,
+        version: 6,
         enabled: false,
         pausedSites: ['b.com', 'a.com', 'b.com', '*.evil', 5],
         enabledLists: ['ublock', 'nope', 'easylist'],
@@ -91,7 +94,7 @@ describe('normalizeSettings', () => {
         isBrave: true,
       }),
     ).toEqual({
-      version: 5,
+      version: 6,
       autoUpdateLists: true,
       pauseUntil: {},
       enabled: false,

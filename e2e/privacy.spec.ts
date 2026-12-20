@@ -494,10 +494,12 @@ test('Client Hints and the browser ad APIs are limited by default, profiles swit
         pings: await read('hyperlinkAuditingEnabled'),
       };
     });
-  const off = await adApis();
-  // A browser without one of the APIs reports undefined; whatever exists is switched off.
-  for (const v of Object.values(off)) expect(v === false || v === undefined).toBe(true);
-  expect(off.pings).toBe(false);
+  // A browser without one of the APIs reports undefined; whatever exists is switched off. Setup
+  // does this after the rules above, so it may take a moment longer.
+  await expect
+    .poll(async () => Object.values(await adApis()).every((v) => v === false || v === undefined))
+    .toBe(true);
+  expect((await adApis()).pings).toBe(false);
 
   const dash = await dashboard(context, extensionId);
   await expect(dash.getByText('Şu an: Dengeli')).toBeVisible();

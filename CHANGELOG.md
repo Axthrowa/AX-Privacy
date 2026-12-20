@@ -2,6 +2,16 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.2.0
+
+- **Yanlış engeller sürüm beklemeden düzelir:** yeni "AX Uyumluluk" listesi (`filters/ax-compat.txt`) bu depoda durur; eklenti onu öteki listelerle birlikte 12 saatte bir günceller. Bir sitede engellenen dosyayı açabilir, gizlenen kutuyu gösterebilir, sitenin pencerelerine izin verebilir (`@@*$popup,domain=site.example`). Yalnız istisnalar geçerlidir: liste hiçbir şeyi engelleyemez ya da gizleyemez. Pencere izni Sıkı kipte uygulanmaz. Şu an boştur; Listeler sayfasından kapatılabilir.
+- **AX-Brain yüklenmekte olan sayfayı gizlemez:** menüsünü önce, içeriğini sonra çizen sitelerde sayfanın tamamı reklam kutusu sanılıyordu; vimeo.com/watch bomboş kalıyordu. Pencereyi dolduran sayfa kabuğu ve menü içeren öğeler artık korunur. WebP resim de artık yalnız sayfanın üstünde duran ve başka siteye giden bir kutudaysa reklam işaretidir; eskiden Turkcell'in ana görseli ve Sporx'un manşeti bu yüzden gizleniyordu.
+- **Sitenin kendi üst çubuğu gizlenmez:** ana sayfaya giden logosu olan ince ve geniş çubuk artık reklam sayılmaz. sozcu.com.tr'de "Giriş Yap" düğmesini taşıyan üst çubuk, içindeki YouTube bağlantısı yüzünden gizleniyordu.
+- **Kaybolan giriş bağlantıları geri geldi:** listelerin `set-constant, Object.prototype.…` kuralları sayfadaki her döngüye fazladan bir özellik sokuyor, eski jQuery kullanan sitelerin kodu sessizce duruyordu. sporx.com'da "Üye Girişi" bağlantısı hiç gelmiyordu. Özellik artık uBlock'taki gibi döngülerde görünmez.
+- **Kurulumdan hemen sonra değiştirilen ayar kaybolmaz:** kurulum ve güncelleme adımı ayarları okuyup biraz sonra geri yazıyordu; arada yapılan değişiklik sessizce geri dönebiliyordu. Yük altında 60 denemenin 21'inde oluyordu, artık olmuyor.
+- **Liste güncellemesi sayfa betiklerine hemen yansır:** güncellenen ya da panelden açılıp kapatılan bir listenin betik kuralları, başka bir ayar değişene kadar eski hâliyle kalıyordu.
+- **Yayın kapısı:** etiketle yayınlayan GitHub iş akışı da giriş pencerelerini ve pop-under'ları sınar; geçmezse yayınlamaz.
+
 ## 6.1.1
 
 - **Google ve Facebook giriş pencereleri artık kapanmıyor.** Adresinde `=popup` geçen her pencere kesin reklam sayılıyordu; Google (`ux_mode=popup`), Facebook (`display=popup`) ve Notion giriş pencerelerini tam da böyle adlandırır. Artık yalnız reklam adlı parametreler (`creativeId=popup`, `ad_format=popup`) ve `popunder` sayılır. Deezer, Duolingo, TikTok, Dropbox ve Notion'da eklentili ve eklentisiz karşılaştırılarak bulundu.

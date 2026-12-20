@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compileList, withIds } from '../engines/adblock/network.ts';
+import { BUILTIN_LISTS, type BuiltinList } from '../filters/catalog.ts';
+import { preprocess } from '../filters/preprocess.ts';
 import { diffRules, fitRegexRules, listText } from '../filters/updates.ts';
 
 const compile = (lines: string[]) => compileList(lines, { allowRegex: true }).rules;
@@ -46,5 +49,31 @@ describe('list updates', () => {
     expect(listText(list, '# c\na.example\n')).toBe('! c\n||a.example^\n');
     const all = { format: 'domains' } as Parameters<typeof listText>[0];
     expect(listText(all, 'a.example')).toBe('||a.example^$all');
+  });
+
+  it('takes only exceptions from the compatibility list', () => {
+    const compat = { format: 'exceptions' } as Parameters<typeof listText>[0];
+    const text = [
+      '! c',
+      '@@||cdn.example^$script,domain=shop.example',
+      'shop.example#@#.login-box',
+      '||shop.example^',
+      'shop.example##.content',
+      'shop.example#@#+js(set, a, 1)',
+      '##body',
+    ].join('\n');
+    expect(listText(compat, text)).toBe(
+      ['! c', '@@||cdn.example^$script,domain=shop.example', 'shop.example#@#.login-box'].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('ships a compatibility list the compiler understands in full', () => {
+    const list = BUILTIN_LISTS.find((l) => l.id === 'ax-compat');
+    const raw = readFileSync(list?.file ?? '', 'utf8').trim();
+    // A line dropped here would be a fix that never reaches anyone.
+    expect(listText(list as BuiltinList, raw)).toBe(raw.replace(/\r/g, ''));
+    expect(compileList(preprocess(raw), { allowRegex: true }).stats.unsupported).toEqual({});
   });
 });

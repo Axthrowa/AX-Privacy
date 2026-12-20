@@ -92,7 +92,9 @@ const defaultCosmetic: string[] = [];
 const compiled: { id: string; rules: CompiledRule[]; documentRules: CompiledRule[] }[] = [];
 const genericTokens = new Set<number>();
 for (const list of BUILTIN_LISTS) {
-  const raw = await fetchText(list.url);
+  const raw = list.file
+    ? dropExcluded(await readFile(resolve(root, list.file), 'utf8'))
+    : await fetchText(list.url);
   const text = listText(list, raw);
   const includes = new Map<string, string>();
   await fetchIncludes(text, list.url, includes);

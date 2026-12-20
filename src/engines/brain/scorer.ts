@@ -139,6 +139,18 @@ export function exclusionReason(el: Element, host: string): string | null {
   return null;
 }
 
+/** Whether a link inside goes to the site's own front page. */
+function linksHome(el: Element, currentRoot: string): boolean {
+  return [...el.querySelectorAll<HTMLAnchorElement>('a[href]')].some((a) => {
+    try {
+      const u = new URL(a.href);
+      return u.pathname === '/' && !u.search && !otherSite(u.hostname, currentRoot);
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
   const why = exclusionReason(el, ctx.currentHost);
   if (why) return excluded(why);
@@ -154,6 +166,10 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
   const r = ctx.rect ?? el.getBoundingClientRect();
   const w = r.width || 0;
   const h = r.height || 0;
+  const vw = ctx.viewport?.width ?? (globalThis.innerWidth || 1200);
+  const vh = ctx.viewport?.height ?? (globalThis.innerHeight || 800);
+  // An app's outer box fills the window while its content is still loading; ad layers float.
+  if (!floating && !isSticky && w >= vw * 0.7 && h >= vh * 0.7) return excluded('page-shell');
 
   if (isFixed || isSticky || z >= 999) {
     score += 2;
@@ -165,6 +181,8 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
   }
 
   const currentRoot = ctx.currentRoot ?? ctx.currentHost;
+  // The site's own top bar: a logo linking home, often next to links to its social accounts.
+  if (w >= vw * 0.7 && h <= vh * 0.25 && linksHome(el, currentRoot)) return excluded('site-bar');
   let adTarget = false;
   for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = a.href || '';
@@ -192,16 +210,17 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
     reasons.push('cross-site-or-ad-target');
   }
 
-  const animatedImage = Boolean(
-    el.querySelector('img[src*=".gif"], img[src*=".webp"], [style*=".gif"], [style*=".webp"]'),
-  );
+  const gif = Boolean(el.querySelector('img[src*=".gif"], [style*=".gif"]'));
+  // WebP is the ordinary picture format now: only a floating box with an ad link makes it a sign.
+  const floatingAd = adTarget && (floating || isSticky);
+  const animatedImage =
+    gif || (floatingAd && Boolean(el.querySelector('img[src*=".webp"], [style*=".webp"]')));
   const iab = isIabSize(w, h);
   if (iab || (animatedImage && (adTarget || isFixed || isSticky))) {
     score += 3;
     reasons.push(iab ? 'iab-dimension' : 'external-image');
   }
 
-  const vw = ctx.viewport?.width ?? (globalThis.innerWidth || 1200);
   const atSideEdge = r.left <= 30 || r.right >= vw - 30;
   if (floating && w > 0 && w <= 280 && h >= 380 && atSideEdge && (adTarget || animatedImage)) {
     score += 3;

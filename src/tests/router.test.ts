@@ -487,6 +487,8 @@ describe('router', () => {
       route({ type: 'lists/setEnabled', id: 'evil', enabled: true }, ui),
     ).rejects.toThrow();
     expect(deps.applyFilters).toHaveBeenCalledTimes(2);
+    // A list also brings page scripts (`+js()` rows, allowed pop-up sites).
+    expect(deps.apply).toHaveBeenCalledTimes(2);
   });
 
   it('adds, toggles and removes user lists', async () => {

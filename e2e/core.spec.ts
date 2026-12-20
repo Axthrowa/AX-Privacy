@@ -251,7 +251,7 @@ test('files replaced between browser runs still get the new rules and keep the s
     };
   });
   expect(state.custom).toBe('keep.example##.mine');
-  expect(state.version).toBe(5);
+  expect(state.version).toBe(6);
   expect([state.learns, state.listens]).toEqual([true, true]);
   expect(state.rulesets).toContain('ublock-unbreak');
   await context.close();
