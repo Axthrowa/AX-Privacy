@@ -20,7 +20,12 @@ export function isPopunderUrl(url: string): boolean {
   return (
     (/[?&]zone_?id=/.test(q) && /[?&]click_?id=/.test(q)) ||
     (/[?&]sub_?id=/.test(q) && /[?&]offer_?id=/.test(q)) ||
-    /[?&][a-z_]*=pop(?:up|under)(?:&|$)/.test(q)
+    /[?&][a-z_]*=popunder(?:&|$)/.test(q) ||
+    // Only where the name is an ad's: Google (ux_mode), Facebook (display) and others say "popup"
+    // in the address of their sign-in windows.
+    /[?&][a-z_]*(?:creative|campaign|banner|zone|traffic|ad_?(?:type|format))[a-z_]*=popup(?:&|$)/.test(
+      q,
+    )
   );
 }
 

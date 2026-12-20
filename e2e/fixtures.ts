@@ -191,9 +191,20 @@ export const test = base.extend<{
     await use(brave.context);
     await brave.close();
   },
-  worker: async ({ context }, use) => {
+  worker: async ({ context }, use, testInfo) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     await use(worker);
+    if (testInfo.status === testInfo.expectedStatus) return;
+    // Very rarely no content script is registered 5 s after the first start; not reproduced yet.
+    const state = await worker
+      .evaluate(async () => ({
+        scripts: (await chrome.scripting.getRegisteredContentScripts()).length,
+        rules: (await chrome.declarativeNetRequest.getDynamicRules()).length,
+        local: Object.keys(await chrome.storage.local.get(null)),
+        session: Object.keys(await chrome.storage.session.get(null)),
+      }))
+      .catch(String);
+    console.log('extension state after the failure:', JSON.stringify(state));
   },
   extensionId: async ({ worker }, use) => {
     await use(new URL(worker.url()).host);

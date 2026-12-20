@@ -34,8 +34,14 @@ async function startShop() {
     if (req.url === '/sdk.js') {
       return reply(
         'text/javascript',
-        on('oauth', `window.open('${idp}/oauth2/authorize?client_id=1&redirect_uri=x')`) +
-          on('login-path', `window.open('${idp}/login', 'w', 'width=500,height=600')`) +
+        on(
+          'oauth',
+          `window.open('${idp}/oauth2/authorize?client_id=1&redirect_uri=x&ux_mode=popup')`,
+        ) +
+          on(
+            'login-path',
+            `window.open('${idp}/login?display=popup', 'w', 'width=500,height=600')`,
+          ) +
           on(
             'blank',
             `const w = window.open('', 'w', 'width=500,height=600');

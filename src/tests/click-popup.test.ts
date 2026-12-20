@@ -94,6 +94,8 @@ describe('shouldBlockOpen', () => {
 
   it('never blocks sign-in, payment and sharing destinations', () => {
     for (const dest of [
+      'https://accounts.google.com/o/oauth2/v2/auth?client_id=1&ux_mode=popup',
+      'https://www.facebook.com/v25.0/dialog/oauth?app_id=1&display=popup',
       'https://accounts.google.com/o/oauth2/auth',
       'https://www.facebook.com/sharer/sharer.php',
       'https://www.paypal.com/checkout',
@@ -205,6 +207,8 @@ describe('sign-in signs', () => {
       expect(isSignInLabel(t), t).toBe(true);
     for (const t of [
       'Google ile devam et',
+      'Google hesabınla bağlan',
+      'Facebook hesabınızla devam edin',
       'Continue with Apple',
       'Ödeme yap',
       'Paylaş',

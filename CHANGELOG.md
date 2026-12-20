@@ -2,6 +2,12 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.1.1
+
+- **Google ve Facebook giriş pencereleri artık kapanmıyor.** Adresinde `=popup` geçen her pencere kesin reklam sayılıyordu; Google (`ux_mode=popup`), Facebook (`display=popup`) ve Notion giriş pencerelerini tam da böyle adlandırır. Artık yalnız reklam adlı parametreler (`creativeId=popup`, `ad_format=popup`) ve `popunder` sayılır. Deezer, Duolingo, TikTok, Dropbox ve Notion'da eklentili ve eklentisiz karşılaştırılarak bulundu.
+- **Facebook ile giriş betiği yükleniyor.** Brave Unbreak listesi Facebook ve X betiklerini engeller, sonra `$tag=fb-embeds` ve `$tag=twitter-embeds` istisnalarıyla geri açar; istisnalar derlenirken atılıyordu. Yan etkisi: Facebook düğmesi olan siteler Facebook'a, gömülü gönderisi olan siteler X'e yeniden bağlanabilir. Bunu istemeyenler Gizlilik sayfasındaki "tıklayınca yükle" seçeneğini açabilir; Sıkı profilde zaten açıktır.
+- **`node e2e/login-check.ts`** gerçek giriş sayfalarını eklentili ve eklentisiz karşılaştırır; hiçbir şey yazmaz, giriş yapmaz.
+
 ## 6.1.0
 
 - **Giriş sırasında pencereler açılır:** bir giriş düğmesine basınca ya da şifre alanına yazınca, o sayfadaki düğmeler 2 dakika pencere açabilir (hesap seçme, kod onaylama). Kesin reklam pencereleri ve boş yere tıklayınca açılanlar yine engellenir. Sıkı kipte değişiklik yok.

@@ -120,7 +120,7 @@ export function isSignInUrl(url: string): boolean {
 /** Longer than this is text that mentions signing in, not a button. */
 const MAX_LABEL = 60;
 const SIGN_IN_LABEL =
-  /(?<!\p{L})(?:giriş|oturum aç|üye ol|kayit ol|ile (?:devam|bağlan)|öde|ödeme|satin al|paylaş|log ?in|sign ?(?:in|up|on)|continue with|connect with|register|pay|checkout|share)(?!\p{L})/u;
+  /(?<!\p{L})(?:giriş|oturum aç|üye ol|kayit ol|(?:ile|hesab\p{L}*) (?:devam|bağlan)|öde|ödeme|satin al|paylaş|log ?in|sign ?(?:in|up|on)|continue with|connect with|register|pay|checkout|share)(?!\p{L})/u;
 
 /** Signing in and nothing else: ads say "register" and "continue" as well. */
 const ACCOUNT_LABEL =

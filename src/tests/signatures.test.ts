@@ -11,6 +11,8 @@ describe('isPopunderUrl', () => {
       'https://offers.example/c?sub_id=1&offer_id=2',
       'https://a.popads.net/x',
       'https://go.example/?sourceId=site&creativeId=popup&campaignId=home',
+      'https://go.example/?ad_format=popup',
+      'https://go.example/?x=popunder',
     ]) {
       expect(isPopunderUrl(url), url).toBe(true);
     }
@@ -22,6 +24,11 @@ describe('isPopunderUrl', () => {
       'https://news.example.com/article?id=5',
       'https://shop.example/?zone_id=5',
       'https://github.com/',
+      // Sign-in windows say that they are one: Google, Facebook, Notion.
+      'https://accounts.google.com/o/oauth2/v2/auth?client_id=1&ux_mode=popup&ui_mode=card',
+      'https://www.facebook.com/v25.0/dialog/oauth?app_id=1&display=popup&sdk=joey',
+      'https://app.notion.com/googlepopupredirect?callbackType=popup&x=1',
+      'https://id.example/login?mode=popup',
     ]) {
       expect(isPopunderUrl(url), url).toBe(false);
     }

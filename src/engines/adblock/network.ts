@@ -185,6 +185,12 @@ function splitOptions(body: string): { pattern: string; options: string[] } {
   return { pattern: body.slice(0, i), options: body.slice(i + 1).split(',') };
 }
 
+/**
+ * Brave's lists block social SDKs and lift that with exceptions tied to a browser setting. These two
+ * settings (Facebook logins and embeds, X embeds) are on by default there; LinkedIn's is off.
+ */
+const TAGS_ON = new Set(['fb-embeds', 'twitter-embeds']);
+
 const unsupported = (reason: string): Outcome => ({ kind: 'unsupported', reason });
 
 /**
@@ -323,6 +329,9 @@ export function compileFilter(line: string, opts: CompileOptions): Outcome {
           if (!METHODS.has(mm)) return unsupported('method');
           (mneg ? excludedMethods : methods).push(mm);
         }
+        break;
+      case 'tag':
+        if (neg || !exception || !TAGS_ON.has(value)) return unsupported('tag');
         break;
       case 'important':
         important = true;
