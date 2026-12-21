@@ -130,6 +130,28 @@ export interface Prediction {
  * Whether `host` belongs to another site than `root`, the page's registrable domain: neither
  * `root` nor one of its subdomains. Empty values are never another site.
  */
+const LINKS_KEPT = 5000;
+const links = new Map<string, { http: boolean; host: string } | null>();
+
+/**
+ * A link address as the scorer reads it, or null when it does not parse. Kept per page: every box
+ * around a link asks again, and on a long article that is thousands of times per address.
+ */
+export function parseLink(href: string): { http: boolean; host: string } | null {
+  let link = links.get(href);
+  if (link === undefined) {
+    try {
+      const u = new URL(href, 'http://localhost');
+      link = { http: u.protocol.startsWith('http'), host: u.hostname };
+    } catch {
+      link = null;
+    }
+    if (links.size >= LINKS_KEPT) links.clear();
+    links.set(href, link);
+  }
+  return link;
+}
+
 export function otherSite(host: string, root: string): boolean {
   const h = host.toLowerCase();
   return root !== '' && h !== '' && h !== root && !h.endsWith(`.${root}`);
@@ -272,7 +294,8 @@ export interface FeatureContext {
   currentHost?: string;
   /** Registrable domain of the page ("example.co.uk"); the host itself when not given. */
   currentRoot?: string;
-  computedStyle?: Pick<CSSStyleDeclaration, 'position' | 'zIndex' | 'opacity' | 'backgroundColor'>;
+  computedStyle?: Pick<CSSStyleDeclaration, 'position' | 'zIndex' | 'opacity' | 'backgroundColor'> &
+    Partial<Pick<CSSStyleDeclaration, 'display'>>;
   rect?: Pick<DOMRect, 'width' | 'height' | 'top' | 'left' | 'right' | 'bottom'>;
   viewport?: { width: number; height: number };
   isLateInjected?: boolean;
@@ -302,14 +325,11 @@ export function extractFeatures(el: Element, context: FeatureContext = {}): numb
   for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     if (a.getAttribute('target') === '_blank') hasBlank = true;
     const href = a.href || '';
-    try {
-      const u = new URL(href, 'http://localhost');
-      if (u.protocol.startsWith('http')) {
-        if (otherSite(u.hostname, currentRoot)) hasCross = true;
-        if (AD_LINK_PARAMS.test(href) || AD_LINK_PATHS.test(href)) hasCross = true;
-      }
-    } catch {
-      // Unparseable href: not evidence either way.
+    // Unparseable href: not evidence either way.
+    const link = parseLink(href);
+    if (link?.http) {
+      if (otherSite(link.host, currentRoot)) hasCross = true;
+      if (AD_LINK_PARAMS.test(href) || AD_LINK_PATHS.test(href)) hasCross = true;
     }
     if (hasBlank && hasCross) break;
   }
