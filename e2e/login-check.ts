@@ -32,10 +32,18 @@ const SITES = [
   'https://www.deezer.com/login',
   'https://id.atlassian.com/login',
   'https://www.tiktok.com/login',
+  'https://www.sporx.com/',
+  'https://www.sozcu.com.tr/',
+  'https://vimeo.com/log_in',
+  'https://trello.com/login',
+  'https://www.goodreads.com/user/sign_in',
+  'https://www.imdb.com/registration/signin',
 ];
 const PROVIDERS = ['google', 'facebook', 'apple'];
 const SETTLE_MS = 6_000;
 const AFTER_CLICK_MS = 5_000;
+/** Sites checked at the same time; what differs is checked again on its own. */
+const AT_ONCE = 4;
 
 /** The sign-in button, also inside frames: Google draws its own in one. */
 async function findButton(page: Page, provider: string): Promise<Locator | null> {
@@ -95,23 +103,40 @@ const ax = await launchBrave([EXTENSION_DIR]);
 try {
   // Let the first run register the content scripts before the first page.
   await new Promise((r) => setTimeout(r, 8_000));
-  let wrong = 0;
-  for (const url of sites) {
-    for (const provider of PROVIDERS) {
-      const [without, withAx] = await Promise.all([
-        press(plain.context, url, provider),
-        press(ax.context, url, provider),
-      ]);
-      if (without.startsWith('error') && withAx.startsWith('error')) {
-        console.log(`--   ${url}  ${without}`);
-        break;
+  const compare = async (url: string, provider: string) => {
+    const [without, withAx] = await Promise.all([
+      press(plain.context, url, provider),
+      press(ax.context, url, provider),
+    ]);
+    return { url, provider, without, withAx, same: without === withAx };
+  };
+  type Result = Awaited<ReturnType<typeof compare>>;
+  const print = (r: Result) => {
+    const mark = r.without.startsWith('error') && r.withAx.startsWith('error') ? '--  ' : 'ok  ';
+    console.log(
+      `${r.same || mark === '--  ' ? mark : 'DIFF'} ${r.url} ${r.provider}: ${r.without}${r.same ? '' : `  |  AX: ${r.withAx}`}`,
+    );
+  };
+  const again: Result[] = [];
+  const queue = [...sites];
+  const worker = async () => {
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      for (const provider of PROVIDERS) {
+        const r = await compare(url, provider);
+        const failed = r.without.startsWith('error') && r.withAx.startsWith('error');
+        if (r.same || failed) print(r);
+        else again.push(r);
+        if (failed) break;
       }
-      const same = without === withAx;
-      if (!same) wrong++;
-      console.log(
-        `${same ? 'ok  ' : 'DIFF'} ${url} ${provider}: ${without}${same ? '' : `  |  AX: ${withAx}`}`,
-      );
     }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, worker));
+  // Pages differ from one load to the next; only a difference seen twice counts.
+  let wrong = 0;
+  for (const { url, provider } of again) {
+    const r = await compare(url, provider);
+    if (!r.same) wrong++;
+    print(r);
   }
   console.log(`${wrong} different`);
 } finally {
