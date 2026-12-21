@@ -19,12 +19,15 @@ interface MockOpts {
   /** The dialog around it. */
   dialog?: Element;
   href?: string;
+  /** Child elements; none by default. */
+  kids?: number;
 }
 
 function el(o: MockOpts): Element {
   const links = (o.links ?? []).map((href) => ({ href, getAttribute: () => null }));
   return {
     tagName: (o.tag ?? 'div').toUpperCase(),
+    childElementCount: o.kids ?? 0,
     id: o.id ?? '',
     className: o.className ?? '',
     textContent: o.text ?? '',
@@ -293,6 +296,61 @@ describe('scoreElement: real content is never hidden', () => {
       base({ computedStyle: style({ position: 'sticky' }), rect: rect(0, 0, 1200, 60) }),
     );
     expect(r.shouldHide).toBe(false);
+  });
+});
+
+describe('scoreElement: cost on large pages', () => {
+  it('reads each link address once, however many boxes around it are scored', () => {
+    // A long article: every box around a link scores it again, so parsing is what adds up. The
+    // site's own links: ad-like boxes go on to the sign-in check, which reads them once more.
+    const hrefs = Array.from({ length: 20 }, (_, i) => `https://news.example.com/cost-${i}`);
+    const model = createDefaultModel();
+    const Real = URL;
+    let parsed = 0;
+    globalThis.URL = class extends Real {
+      constructor(url: string | URL, base?: string | URL) {
+        super(url, base);
+        if (String(url).includes('cost-')) parsed++;
+      }
+    } as typeof URL;
+    try {
+      for (let i = 0; i < 30; i++) scoreElement(el({ links: hrefs }), base({ model }));
+    } finally {
+      globalThis.URL = Real;
+    }
+    expect(parsed).toBeLessThanOrEqual(hrefs.length);
+  });
+});
+
+describe('scoreElement: running text', () => {
+  const inline = base({ computedStyle: style({ display: 'inline' }), model: createDefaultModel() });
+
+  it('skips a word or a link inside a paragraph without looking into it', () => {
+    let looked = 0;
+    const word = el({ tag: 'span', text: 'Sponsored', links: ['https://partner.example.net/'] });
+    const watched = new Proxy(word, {
+      get: (t, k) => {
+        if (k === 'querySelector' || k === 'querySelectorAll' || k === 'closest') looked++;
+        return Reflect.get(t, k) as unknown;
+      },
+    });
+    expect(scoreElement(watched, inline).reasons).toEqual(['inline-text']);
+    expect(scoreElement(el({ tag: 'a', text: 'more' }), inline).reasons).toEqual(['inline-text']);
+    expect(looked).toBe(0);
+  });
+
+  it('still scores a box: one with children, set apart, raised or named as an ad', () => {
+    const scored = (o: MockOpts, s: Partial<CSSStyleDeclaration> = {}) =>
+      !scoreElement(el({ tag: 'span', ...o }), {
+        ...inline,
+        computedStyle: style({ display: 'inline', ...s }),
+      }).reasons.includes('inline-text');
+    expect(scored({ kids: 1 })).toBe(true);
+    expect(scored({ tag: 'div' })).toBe(true);
+    expect(scored({}, { display: 'inline-block' })).toBe(true);
+    expect(scored({}, { position: 'absolute' })).toBe(true);
+    expect(scored({}, { zIndex: '9999' })).toBe(true);
+    expect(scored({ className: 'ad-banner' })).toBe(true);
   });
 });
 

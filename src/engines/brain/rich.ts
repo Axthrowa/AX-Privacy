@@ -8,6 +8,7 @@ import {
   FEATURE_COUNT,
   predict,
   otherSite,
+  parseLink,
   sigmoid,
   type BrainModel,
   type FeatureContext,
@@ -140,11 +141,9 @@ export function extractRichFeatures(el: Element, ctx: RichContext = {}): number[
   let linkText = 0;
   for (const a of links) {
     const href = a.href || '';
-    try {
-      if (otherSite(new URL(href, 'http://localhost').hostname, root)) cross++;
-    } catch {
-      // Unparseable href: not evidence either way.
-    }
+    // Unparseable href: not evidence either way.
+    const link = parseLink(href);
+    if (link && otherSite(link.host, root)) cross++;
     if (TRACKING_PARAM.test(href) || AD_LINK_PARAMS.test(href)) f[23] = 1;
     if (/\b(sponsored|nofollow)\b/i.test(a.rel || '')) f[24] = 1;
     linkText += (a.textContent ?? '').trim().length;

@@ -7,6 +7,7 @@ import {
   BAIT_WORDS,
   isIabSize,
   otherSite,
+  parseLink,
   type BrainModel,
   type FeatureContext,
 } from './brain.ts';
@@ -151,13 +152,41 @@ function linksHome(el: Element, currentRoot: string): boolean {
   });
 }
 
+/** Named as an ad by its id, class or ad-slot attributes. */
+function namedAsAd(el: Element): boolean {
+  const className = typeof el.className === 'string' ? el.className : '';
+  const dataAd =
+    el.getAttribute('data-ad') ??
+    el.getAttribute('data-adslot') ??
+    el.getAttribute('data-ad-client') ??
+    '';
+  const tokens = `${el.id} ${className} ${dataAd}`.toLowerCase();
+  return AD_WORD.test(tokens) && (!AD_WORD_FALSE_POSITIVE.test(tokens) || AD_WORD.test(el.id));
+}
+
+/**
+ * A word or a link inside running text: no box of its own, nothing inside it. On a long article
+ * these are most of the page, and checked one by one they cost more than the page's own scripts.
+ */
+function isRunningText(el: Element, style: ScoreContext['computedStyle'] & object): boolean {
+  return (
+    el.childElementCount === 0 &&
+    (el.tagName === 'SPAN' || el.tagName === 'A') &&
+    style.display === 'inline' &&
+    style.position === 'static' &&
+    style.zIndex === 'auto' &&
+    !namedAsAd(el)
+  );
+}
+
 export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
+  const style = ctx.computedStyle ?? getComputedStyle(el);
+  if (isRunningText(el, style)) return excluded('inline-text');
   const why = exclusionReason(el, ctx.currentHost);
   if (why) return excluded(why);
 
   const reasons: string[] = [];
   let score = 0;
-  const style = ctx.computedStyle ?? getComputedStyle(el);
   const pos = style.position;
   const isFixed = pos === 'fixed';
   const isSticky = pos === 'sticky';
@@ -186,19 +215,16 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
   let adTarget = false;
   for (const a of el.querySelectorAll<HTMLAnchorElement>('a[href]')) {
     const href = a.href || '';
-    try {
-      const u = new URL(href, 'http://localhost');
-      if (!u.protocol.startsWith('http')) continue;
-      if (
-        otherSite(u.hostname, currentRoot) ||
-        AD_LINK_PARAMS.test(href) ||
-        AD_LINK_PATHS.test(href)
-      ) {
-        adTarget = true;
-        break;
-      }
-    } catch {
-      // Unparseable href: not evidence either way.
+    // Unparseable href: not evidence either way.
+    const link = parseLink(href);
+    if (!link?.http) continue;
+    if (
+      otherSite(link.host, currentRoot) ||
+      AD_LINK_PARAMS.test(href) ||
+      AD_LINK_PATHS.test(href)
+    ) {
+      adTarget = true;
+      break;
     }
   }
   if (!adTarget) {
@@ -260,14 +286,7 @@ export function scoreElement(el: Element, ctx: ScoreContext): ScoreResult {
     reasons.push('invisible-click-curtain');
   }
 
-  const className = typeof el.className === 'string' ? el.className : '';
-  const dataAd =
-    el.getAttribute('data-ad') ??
-    el.getAttribute('data-adslot') ??
-    el.getAttribute('data-ad-client') ??
-    '';
-  const tokens = `${el.id} ${className} ${dataAd}`.toLowerCase();
-  if (AD_WORD.test(tokens) && (!AD_WORD_FALSE_POSITIVE.test(tokens) || AD_WORD.test(el.id))) {
+  if (namedAsAd(el)) {
     score += 3;
     reasons.push('ad-identifier');
   }

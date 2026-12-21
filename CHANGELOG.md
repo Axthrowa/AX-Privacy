@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.2
+
+- **AX-Brain uzun sayfalarda daha az işlemci harcar:** sayfa taraması, paragraf içindeki her kelimeyi ve bağlantıyı ayrı ayrı inceliyordu. Wikipedia gibi uzun yazılarda bu, sayfanın kendi betiklerinden daha fazla zaman alıyordu. Kendi kutusu olmayan düz metin artık atlanıyor, bağlantı adresleri sayfa başına bir kez çözülüyor. 18 sitede gizleme kararları değişmeden puanlama %27 kısaldı, Wikipedia'da yarıya indi.
+
 ## 6.3.1
 
 - **Koruma "Yenile"den sonra kapanmaz:** eklentiler sayfasında "Yenile"ye basınca tarayıcı AX'in sayfa betiklerini siliyor, AX de aynı sürümde olduğu için onları geri yazmıyordu. Panel korumayı açık gösterirken Twitch, Kick ve YouTube video reklamları, sayfada reklam gizleme ve pop-up koruması çalışmıyordu; ağ engelleme sürüyordu. AX artık her başlangıçta betiklerin yerinde olup olmadığına bakar, yoksa yeniden kurar. Hata 5.7.5'te girmişti.
