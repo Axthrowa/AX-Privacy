@@ -257,3 +257,39 @@ test('files replaced between browser runs still get the new rules and keep the s
   await context.close();
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
+
+test('page scripts come back when the same version is loaded again', async () => {
+  // Reloading an extension makes the browser forget its page scripts; the settings stay.
+  const profile = await mkdtemp(join(tmpdir(), 'nexus-reload-'));
+  const launch = async () => {
+    const context = await chromium.launchPersistentContext(profile, {
+      executablePath: BRAVE_PATH,
+      headless: true,
+      args: [`--disable-extensions-except=${EXTENSION_DIR}`, `--load-extension=${EXTENSION_DIR}`],
+    });
+    return {
+      context,
+      worker: context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker')),
+    };
+  };
+  const scripts = (worker: Worker) =>
+    worker.evaluate(async () =>
+      (await chrome.scripting.getRegisteredContentScripts()).map((s) => s.id).sort(),
+    );
+  const first = await launch();
+  await expect
+    .poll(() =>
+      first.worker.evaluate(
+        async () => (await chrome.storage.local.get('appliedVersion')).appliedVersion,
+      ),
+    )
+    .toBeTruthy();
+  const before = await scripts(first.worker);
+  expect(before).toContain('tw-ads');
+  await first.context.close();
+
+  const second = await launch();
+  await expect.poll(() => scripts(second.worker)).toEqual(before);
+  await second.context.close();
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
