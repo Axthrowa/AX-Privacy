@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.1
+
+- **Koruma "Yenile"den sonra kapanmaz:** eklentiler sayfasında "Yenile"ye basınca tarayıcı AX'in sayfa betiklerini siliyor, AX de aynı sürümde olduğu için onları geri yazmıyordu. Panel korumayı açık gösterirken Twitch, Kick ve YouTube video reklamları, sayfada reklam gizleme ve pop-up koruması çalışmıyordu; ağ engelleme sürüyordu. AX artık her başlangıçta betiklerin yerinde olup olmadığına bakar, yoksa yeniden kurar. Hata 5.7.5'te girmişti.
+
 ## 6.3.0
 
 - **Profil menüsü artık gizlenmiyor:** avatar ya da "Hesabım" düğmesinin açtığı menü sayfanın üstünde durduğu için AX-Brain onu reklam sanıyordu. "Çıkış Yap" / "Sign out" içeren kutu artık hesap kutusu sayılır. Menü açtığını bildiren bir düğmenin (`aria-haspopup`, `aria-expanded`) hemen yanında açılan kutu da korunur. Aynı tıklamayla başka yerde açılan reklam yine gizlenir.

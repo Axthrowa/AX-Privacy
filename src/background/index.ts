@@ -584,13 +584,22 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') void chrome.tabs.create({ url: 'dashboard.html#welcome' });
 });
 
+/**
+ * False when the browser no longer holds our page scripts: loading the same version again (the
+ * reload button on the extensions page) drops them, and the version alone would not tell.
+ */
+async function isSetUp(): Promise<boolean> {
+  const stored = await chrome.storage.local.get(VERSION_KEY);
+  if (stored[VERSION_KEY] !== chrome.runtime.getManifest().version) return false;
+  if ((await chrome.scripting.getRegisteredContentScripts()).length > 0) return true;
+  // With protection off there are none to hold.
+  return !(await loadSettings()).enabled;
+}
+
 // Every install and update, and also files of an unpacked extension changed between browser runs
 // (onInstalled never fires then). Not on onInstalled as well: the worker start already runs this.
-const migrated: Promise<unknown> = chrome.storage.local
-  .get(VERSION_KEY)
-  .then((stored) =>
-    stored[VERSION_KEY] === chrome.runtime.getManifest().version ? undefined : setUpThisVersion(),
-  )
+const migrated: Promise<unknown> = isSetUp()
+  .then((done) => (done ? undefined : setUpThisVersion()))
   .catch(() => undefined);
 
 // Session storage (filter reports) is cleared on browser restart; dynamic rules persist.
