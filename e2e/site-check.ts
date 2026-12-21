@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { chromium, type BrowserContext } from '@playwright/test';
 import { BRAVE_PATH, EXTENSION_DIR } from './fixtures.ts';
 import { SITES_GLOBAL, SITES_TR } from './site-list.ts';
+import { lastingProblem, missingLines } from './site-verdict.ts';
 import { changedShare, GRID_COLS, GRID_ROWS, maskedCells, type Rect } from './visual-diff.ts';
 
 const run = promisify(execFile);
@@ -31,6 +32,8 @@ const MIN_TEXT_RATIO = 0.7;
 const MIN_LINK_RATIO = 0.5;
 /** Above this share of changed screen cells (ads left out), a site gets a warning, not a failure. */
 const VISUAL_WARN = 0.4;
+/** Loads of each kind before a site that looks broken is called so. */
+const LOADS = 3;
 const VIEWPORT = { width: 1366, height: 800 };
 const SHOTS_DIR = resolve(import.meta.dirname, '../dist/site-shots');
 const POPUP_SITES = ['https://netprime.me/'];
@@ -135,6 +138,7 @@ async function visit(context: BrowserContext, url: string) {
     const seen = await page.evaluate(() => ({
       title: document.title.slice(0, 60),
       textLength: document.body?.innerText.length ?? 0,
+      text: document.body?.innerText ?? '',
       // Text of boxes the page itself labels as ads: losing it is the point, not breakage.
       ...(() => {
         const labels = new Set(['ad', 'ads', 'reklam', 'sponsored', 'sponsorlu', 'advertisement']);
@@ -212,18 +216,23 @@ async function visualChange(context: BrowserContext, without: Seen, withAx: Seen
   return Math.round(changedShare(a, b, masked) * 100) / 100;
 }
 
-/** The report keeps what was measured, not the screenshots and boxes behind it. */
+/** The report keeps what was measured, not the screenshots, boxes and text behind it. */
 const forReport = (seen: Seen) => {
   if ('failed' in seen) return seen;
-  const { shot, adRects, ...rest } = seen;
+  const { shot, adRects, text, ...rest } = seen;
   void shot;
+  void text;
   void adRects;
   return rest;
 };
 
-/** Why this site needs a look, or null. A bot wall or a failed load without AX compares nothing. */
+/** A bot wall or a failed load without AX compares nothing. */
+const comparable = (without: Seen): without is Exclude<Seen, { failed: string }> =>
+  !('failed' in without) && without.status === 200 && without.textLength > 500;
+
+/** Why this site needs a look, or null. */
 function problemOf(without: Seen, withAx: Seen): string | null {
-  if ('failed' in without || without.status !== 200 || without.textLength <= 500) return null;
+  if (!comparable(without)) return null;
   if ('failed' in withAx) return `AX ile açılmadı: ${withAx.failed}`;
   if (withAx.hidden) return 'AX ile sayfa gövdesi gizli';
   if (withAx.status !== 200) return `AX ile durum ${withAx.status}`;
@@ -248,6 +257,8 @@ const results: {
   without: ReturnType<typeof forReport>;
   with: ReturnType<typeof forReport>;
   problem: string | null;
+  /** With a problem: lines of the page that are gone with AX. */
+  missing?: string[];
   /** Difference AX adds beyond what a second load without AX changes by itself. */
   visualChange: number | null;
 }[] = [];
@@ -257,11 +268,29 @@ await Promise.all(
     for (let url = queue.shift(); url; url = queue.shift()) {
       const without = await visit(plain.context, url);
       let withAx = await visit(ax.context, url);
-      // One retry: a slow or flaky load must not look like breakage.
-      if (problemOf(without, withAx)) withAx = await visit(ax.context, url);
-      const problem = problemOf(without, withAx);
-      const measurable =
-        !('failed' in without) && without.status === 200 && without.textLength > 500;
+      let problem = problemOf(without, withAx);
+      let missing: string[] | undefined;
+      if (problem) {
+        const plainLoads = [without];
+        const axLoads = [withAx];
+        while (problem && axLoads.length < LOADS) {
+          axLoads.push(await visit(ax.context, url));
+          plainLoads.push(await visit(plain.context, url));
+          problem = lastingProblem(plainLoads.filter(comparable), axLoads, problemOf);
+        }
+        const size = (l: Seen) => ('failed' in l ? '-' : l.textLength);
+        console.log(
+          `tekrar ${url} metin eklentisiz ${plainLoads.map(size).join(' ')}, AX ${axLoads.map(size).join(' ')}`,
+        );
+        // The fullest load with AX is the fairest one to show and to compare on screen.
+        withAx = axLoads.reduce((a, b) =>
+          ('failed' in b ? -1 : b.textLength) > ('failed' in a ? -1 : a.textLength) ? b : a,
+        );
+        if (problem && !('failed' in without) && !('failed' in withAx)) {
+          missing = missingLines(without.text, withAx.text);
+        }
+      }
+      const measurable = comparable(without);
       const raw = measurable ? await visualChange(plain.context, without, withAx) : null;
       // Pages change between loads (news, ads, carousels): a big difference is set against a
       // second load without AX, and only what AX adds on top counts.
@@ -276,6 +305,7 @@ await Promise.all(
         without: forReport(without),
         with: forReport(withAx),
         problem,
+        ...(missing && { missing }),
         visualChange: visual,
       });
       const warned = visual !== null && visual > VISUAL_WARN;
@@ -287,6 +317,7 @@ await Promise.all(
       }
       const look = warned ? ` görsel fark %${Math.round(visual * 100)}` : '';
       console.log(problem ? 'SORUN' : 'ok   ', url, problem ?? '', look);
+      if (missing?.length) console.log(`  eksik satırlar: ${missing.join(' | ')}`);
     }
   }),
 );
