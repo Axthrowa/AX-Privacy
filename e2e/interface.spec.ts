@@ -80,6 +80,14 @@ test('after two reloads in a row, the popup offers to find what broke it', async
   worker,
   origin,
 }) => {
+  // The page itself reports a reload, so its script must be there: it is registered on install.
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).some((c) => c.id === 'page-events'),
+      ),
+    )
+    .toBe(true);
   const site = await context.newPage();
   await site.goto(origin);
   const tabId = await worker.evaluate(

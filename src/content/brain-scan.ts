@@ -5,6 +5,8 @@ import {
   FEATURE_COUNT,
   type BrainModel,
 } from '../engines/brain/brain.ts';
+import { localBrain, localBrainKeys, siteInfoKey } from '../engines/brain/local.ts';
+import { isBeside, opensMenu } from '../engines/brain/menu.ts';
 import { extractRichFeatures, richProbability } from '../engines/brain/rich.ts';
 import {
   CANDIDATE_SELECTOR,
@@ -50,6 +52,8 @@ const NANO_BAND = [0.45, 0.75] as const;
 let asked = 0;
 /** Messages per frame; later hides still happen, they are just not reported. */
 const MAX_REPORTS = 30;
+/** The longest wait for the filter lists; they may need the worker on a site not seen before. */
+const FILTERS_MS = 1000;
 let reported = 0;
 let lastUserAction = -Infinity;
 /** What a click on "Sign in", "Pay" or "Share" brought up; the user asked for it. */
@@ -58,8 +62,23 @@ const WANTED_MS = 2000;
 let wantedUntil = -Infinity;
 let wantedBy: Element | null = null;
 
+/** What appeared after a click on a button that opens a menu, and that button. */
+const opened = new WeakMap<Element, Element>();
+let menuUntil = -Infinity;
+let menuBy: Element | null = null;
+
 function isWanted(el: Element): boolean {
-  for (let n: Element | null = el; n; n = n.parentElement) if (wanted.has(n)) return true;
+  const path: Element[] = [];
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    if (wanted.has(n)) return true;
+    path.push(n);
+    const button = opened.get(n)?.getBoundingClientRect();
+    if (!button) continue;
+    // An ad may come up on the same click; only what opens at the button is its menu. The part
+    // placed there may sit inside the element that was added.
+    const view = { width: innerWidth, height: innerHeight };
+    return path.some((part) => isBeside(part.getBoundingClientRect(), button, view));
+  }
   return false;
 }
 
@@ -240,6 +259,22 @@ let pageText: number | null = null;
  */
 let active = false;
 let asking = false;
+
+/** The model, or null when protection or AX-Brain is off for this site. */
+async function askModel(): Promise<{ model: BrainModel; nano: boolean; root: string } | null> {
+  // Private windows leave nothing in storage; frames cannot tell which site their tab is on.
+  const remembers = isTop && !chrome.extension.inIncognitoContext;
+  if (remembers) {
+    const known = localBrain(await chrome.storage.local.get(localBrainKeys(host)), host);
+    if (known !== undefined) return known;
+  }
+  const res = await send('brain/model', {});
+  if (remembers && res?.site) {
+    const { root, site } = res;
+    void chrome.storage.local.set({ [siteInfoKey(host)]: { root, site } }).catch(() => undefined);
+  }
+  return res;
+}
 function probe(el: Element): void {
   if (asking || SKIP_TAGS.has(el.tagName) || !(el instanceof HTMLElement)) return;
   try {
@@ -248,8 +283,7 @@ function probe(el: Element): void {
     return;
   }
   asking = true;
-  // The background answers null when protection or AX-Brain is off for this site.
-  send('brain/model', {})
+  askModel()
     .then((res) => {
       if (!res) {
         stopped = true;
@@ -259,10 +293,29 @@ function probe(el: Element): void {
       model = res.model;
       nano = res.nano;
       root = res.root;
-      active = true;
-      idle(fullScan);
+      // Filter lists go first: what they hide needs no guess, and no report to the worker.
+      return Promise.race([
+        self.__axFiltersDone,
+        new Promise((done) => setTimeout(done, FILTERS_MS)),
+      ]).then(() => {
+        active = true;
+        idle(fullScan);
+      });
     })
     .catch(() => undefined);
+}
+
+/** Ad-like, but not drawn when looked at; looked at again once they are. */
+const dormant = new Set<Element>();
+
+function wakeDormant(into: Element[]): void {
+  for (const el of dormant) {
+    if (el.isConnected && el.getClientRects().length === 0) continue;
+    dormant.delete(el);
+    if (!el.isConnected) continue;
+    seen.delete(el);
+    into.push(el);
+  }
 }
 
 function evaluate(el: Element): void {
@@ -291,6 +344,16 @@ function evaluate(el: Element): void {
     pageText ??= document.body?.innerText.length ?? 0;
     // Never the page's own content, however ad-like it scores.
     if (guardsContent(el, pageText)) return;
+    // Not on show: a menu waiting for its button looks the same as an ad waiting for its time.
+    // A box named as an ad is one either way, and a filter list may have hidden it already: worth
+    // telling the worker only if it shows who served the ad.
+    if (
+      el.getClientRects().length === 0 &&
+      (!res.reasons.includes('ad-identifier') || sourcesOf(el).length === 0)
+    ) {
+      dormant.add(el);
+      return;
+    }
     hide(el, res.reasons);
     pageText = null;
     // Shown in the popup, and unlearned if the user says the page broke.
@@ -397,6 +460,7 @@ function collect(root: ParentNode, into: Element[]): void {
 
 function fullScan(): void {
   const queue: Element[] = [];
+  wakeDormant(queue);
   collect(document, queue);
   run(queue);
 }
@@ -416,6 +480,7 @@ function flush(): void {
     return;
   }
   const queue: Element[] = [];
+  wakeDormant(queue);
   for (const el of self) if (el.matches(CANDIDATE_SELECTOR)) queue.push(el);
   for (const el of deep) {
     if (el.matches(CANDIDATE_SELECTOR)) queue.push(el);
@@ -430,8 +495,11 @@ function start(): void {
     (e) => {
       if (!e.isTrusted) return;
       lastUserAction = performance.now();
-      const control =
-        e.target instanceof Element ? e.target.closest('button, a, [role="button"]') : null;
+      const target = e.target instanceof Element ? e.target : null;
+      const control = target?.closest('button, a, [role="button"]') ?? null;
+      const opener = target?.closest('[aria-haspopup], [aria-expanded]') ?? null;
+      menuBy = opener && opensMenu(opener) ? opener : null;
+      if (menuBy) menuUntil = lastUserAction + WANTED_MS;
       if (
         control &&
         isSignInLabel(control.getAttribute('aria-label') ?? control.textContent ?? '')
@@ -445,6 +513,7 @@ function start(): void {
   observer = new MutationObserver((mutations) => {
     const late = performance.now() - lastUserAction < LATE_INJECT_MS;
     const userAsked = performance.now() < wantedUntil;
+    const menu = performance.now() < menuUntil ? menuBy : null;
     for (const m of mutations) {
       if (!(m.target instanceof Element)) continue;
       pendingSelf.add(m.target);
@@ -453,16 +522,13 @@ function start(): void {
         pendingDeep.add(n);
         if (userAsked) wanted.add(n);
         else if (late) lateInjected.add(n);
+        if (menu) opened.set(n, menu);
       }
       // A dialog that was in the page all along and is only switched on. Not the page around it,
       // which many sites mark as well: every later ad in there would be spared.
-      if (
-        userAsked &&
-        m.type === 'attributes' &&
-        !m.target.contains(wantedBy) &&
-        !m.target.querySelector(CONTENT_SELECTOR)
-      ) {
-        wanted.add(m.target);
+      if (m.type === 'attributes' && !m.target.querySelector(CONTENT_SELECTOR)) {
+        if (userAsked && !m.target.contains(wantedBy)) wanted.add(m.target);
+        if (menu && !m.target.contains(menu)) opened.set(m.target, menu);
       }
     }
     // Not restarted on each change: a ticker restyling itself every frame would hold scans off forever.
@@ -472,7 +538,7 @@ function start(): void {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['style', 'class', 'src', 'href'],
+    attributeFilter: ['style', 'class', 'src', 'href', 'hidden', 'open'],
   });
   const followUps = () => {
     // Late ad slots and lazy banners

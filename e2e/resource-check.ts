@@ -25,13 +25,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html' });
   res.end(
-    req.url === '/a'
+    // The query numbers the visit; it does not pick the page.
+    req.url?.split('?')[0] === '/a'
       ? '<!doctype html><title>a</title><nav class="site-navigation"><a href="/b">b</a></nav><img src="/x.png">'
       : '<!doctype html><title>b</title><div class="ad-links-text">ad</div><iframe src="/a"></iframe>',
   );
 });
 await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+// A site's name, not an address: filter lists have no rules for bare IP addresses.
+const SITE = 'site.nexus-test.example';
+const origin = `http://${SITE}:${(server.address() as AddressInfo).port}`;
 
 interface Target {
   id: string;
@@ -61,12 +64,17 @@ function sendToPage(target: Target, expression: string): Promise<void> {
   });
 }
 
-async function measure(label: string, extension: string, setup?: string) {
+let started = 0;
+/** `path`: the page visited; /b has an ad-like box and a frame, /a has neither. */
+async function measure(label: string, extension: string, setup?: string, path = 'b') {
+  // One browser at a time while they start; an extension set up under load may take a minute.
+  await sleep(8000 * started++);
   const profile = await mkdtemp(join(tmpdir(), 'ax-resource-'));
   const brave = spawn(BRAVE_PATH, [
     '--headless=new',
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
+    `--host-resolver-rules=MAP ${SITE} 127.0.0.1`,
     '--no-first-run',
     `--disable-extensions-except=${extension}`,
     `--load-extension=${extension}`,
@@ -83,9 +91,14 @@ async function measure(label: string, extension: string, setup?: string) {
     }
     const api = `http://127.0.0.1:${port}/json`;
     const targets = async () => (await (await fetch(`${api}/list`)).json()) as Target[];
-    await sleep(5000);
-    const worker = (await targets()).find((t) => t.type === 'service_worker');
+    let worker: Target | undefined;
+    for (let i = 0; i < 120 && !worker; i++) {
+      await sleep(500);
+      worker = (await targets()).find((t) => t.type === 'service_worker');
+    }
     if (!worker) throw new Error('no service worker');
+    // The welcome tab opens a moment later.
+    await sleep(5000);
     // The welcome tab opened on install; someone browsing has closed it.
     for (const t of await targets()) {
       if (t.type === 'page' && t.url.includes('dashboard.html')) {
@@ -113,7 +126,7 @@ async function measure(label: string, extension: string, setup?: string) {
     while (Date.now() < end) {
       if (Date.now() >= nextVisit) {
         nextVisit = Date.now() + VISIT_EVERY_MS;
-        const url = `${origin}/${visits % 2 ? 'a' : 'b'}?${visits}`;
+        const url = `${origin}/${path}?${visits}`;
         const page = (await (await fetch(`${api}/new?${url}`, { method: 'PUT' })).json()) as Target;
         visits++;
         setTimeout(() => void fetch(`${api}/close/${page.id}`).catch(() => undefined), 6000);
@@ -137,18 +150,30 @@ async function measure(label: string, extension: string, setup?: string) {
   }
 }
 
-const { readdirSync } = await import('node:fs');
-const ubolVersion = readdirSync(join(INSTALLED, UBOL_ID)).at(-1) ?? '';
-const results = [
-  await measure('AX Privacy', EXTENSION_DIR),
-  await measure(
-    'AX Privacy, ayrıntılı raporlar açık',
-    EXTENSION_DIR,
-    `chrome.runtime.sendMessage({ type: 'privacy/set', privacy: { detailedReports: true } })`,
-  ),
-  await measure('uBO Lite', join(INSTALLED, UBOL_ID, ubolVersion)),
-];
+const { existsSync, readdirSync } = await import('node:fs');
+// Compared only when uBO Lite is installed in this Brave profile.
+const ubolDir = join(INSTALLED, UBOL_ID);
+const ubolVersion = existsSync(ubolDir) ? readdirSync(ubolDir).at(-1) : undefined;
+// The first list update runs a minute after install, twice a day from then on. It would fall into
+// the measured window and count as browsing.
+const SETUP = `await chrome.alarms.clear('builtinLists/update');`;
+const reportsOn = `await chrome.runtime.sendMessage({ type: 'privacy/set', privacy: { detailedReports: true } });`;
+const run = (code: string) => `(async () => { ${code} })()`;
+
+// Side by side: each has its own profile and port, and mostly waits.
+const measured = await Promise.allSettled([
+  measure('AX Privacy', EXTENSION_DIR, run(SETUP)),
+  // Pages with nothing for the page-side checks to ask about: what navigation alone costs.
+  measure('AX Privacy, reklamsız sayfalar', EXTENSION_DIR, run(SETUP), 'a'),
+  measure('AX Privacy, ayrıntılı raporlar açık', EXTENSION_DIR, run(SETUP + reportsOn)),
+  ...(ubolVersion ? [measure('uBO Lite', join(ubolDir, ubolVersion))] : []),
+]);
 server.close();
+// Only now, so that one failure leaves no other browser running.
+const results = measured.map((m) => {
+  if (m.status === 'rejected') throw m.reason;
+  return m.value;
+});
 await writeFile(
   resolve(import.meta.dirname, '../docs/resource-check.json'),
   `${JSON.stringify({ measuredAt: new Date().toISOString(), windowMs: WINDOW_MS, results }, null, 2)}\n`,

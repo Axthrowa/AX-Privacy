@@ -55,9 +55,9 @@ Yani sayı "engellenen reklam" değil, "kural eşleşmesi" sayısı. Engellenenl
 
 Her hata önce kırmızı bir testle sabitlenir.
 
-- [ ] **Giriş akışı fikstürleri** (`e2e/login-flows.spec.ts`, yerel sayfalar): üçüncü taraf SDK'dan açılan pencere; önce boş pencere sonra adres; başka adlı CDN'deki site kodundan bilinmeyen kimlik sağlayıcıya pencere; `target=_blank` formla SAML gönderimi; betikle tıklanan bağlantı; tam ekran kutu içindeki düğmeden pencere; pencere özellikli (`width=500,height=600`) çağrı. Bugün kaçının engellendiği kaydedilir.
+- [x] **Giriş akışı fikstürleri** (`e2e/login-flows.spec.ts`, yerel sayfalar): üçüncü taraf SDK'dan açılan pencere; önce boş pencere sonra adres; başka adlı CDN'deki site kodundan bilinmeyen kimlik sağlayıcıya pencere; `target=_blank` formla SAML gönderimi; betikle tıklanan bağlantı; tam ekran kutu içindeki düğmeden pencere; pencere özellikli (`width=500,height=600`) çağrı. Bugün kaçının engellendiği kaydedilir.
 - [ ] **Pop-under derlemi:** `src/tests/popup.test.ts` (13 test) ve `e2e/flows.spec.ts` içindeki reklam senaryoları tek tabloda toplanır. Faz 1 bu tablodan hiçbir şey kaçırmamalı.
-- [ ] **Sayaç ölçümü** (`e2e/badge-check.ts`, CI dışı, `live-check.ts` gibi): paketlenmemiş derlemede `onRuleMatchedDebug` ile Trendyol ve Gemini'de 60 saniyelik kural eşleşme dökümü, kural kimliği ve kaynak türü başına. Çıktı `docs/badge-check.json`. Tespit C'yi sayıyla doğrular.
+- [x] **Sayaç ölçümü** (`e2e/badge-check.ts`, CI dışı, `live-check.ts` gibi): paketlenmemiş derlemede `onRuleMatchedDebug` ile Trendyol ve Gemini'de 60 saniyelik kural eşleşme dökümü, kural kimliği ve kaynak türü başına. Çıktı `docs/badge-check.json`. Tespit C'yi sayıyla doğrular.
 - [ ] **Canlı giriş listesi** (`e2e/login-live.ts`, elle): 30 site, giriş düğmesine basınca pencere ya da kutu açılıyor mu. Kullanıcının bildirdiği siteler listenin başına yazılır.
 
 ## Faz 1 — Pencere kararı v2 (5.9.0)
@@ -118,7 +118,10 @@ Faz 0 giriş fikstürlerinin tamamı açılır; pop-under derleminden kaçan yok
 > - Artışın çoğu tekrar değil, hiçbir şey engellemeyen başlık kurallarıydı (Gemini'de ~300).
 > - `webRequest` zorunlu olunca ağ öğrenimi herkeste açılacaktı; ayrı ayara (`privacy.learnTrackers`, varsayılan kapalı) bağlandı.
 > - Popup'ta reklam / izleyici kırılımı yok: `getMatchedRules` izin veren kuralları da sayıyor ve hangisinin engellediğini söylemiyor. Aynı nedenle "yalnız reklam" seçeneği yok; ayar açık / kapalı.
-> - Sınır 500 yerine 999. Uyanıklık oranı yeniden ölçülmedi.
+> - Sınır 500 yerine 999.
+> - **Uyanıklık oranı (6.3.0, `node e2e/resource-check.ts`): %24, sınır %45.** 6.2.0'da %99'du: sayaç, sahte adres rozeti ve yenileme sezgisi her sayfa açılışını dinliyordu. Artık sayfa yalnız bildirecek bir şey varsa haber verir (`page-events.ts`); sayaç hangi sayfayı saydığını kendisi bilir; daha önce açılmış sitede AX-Brain modeli depodan okunur ve filtre listelerini bekler.
+>   - Ölçüm de değişti: sayfa artık IP adresi yerine site adıyla açılır (listeler çıplak IP'ye kural vermez) ve kurulumdan bir dakika sonraki tek seferlik liste güncellemesi dışarıda tutulur. 6.2.0 bu yeni yöntemle ölçülmedi.
+>   - Kapsam dışı: ayrıntılı raporlar açıkken oran %99. Listelerin kaçırıp AX-Brain'in gizlediği her reklam ve ilk kez açılan her site arka planı yine uyandırır.
 
 Rozeti tarayıcı değil eklenti yazar. `displayActionCountAsBadgeText` kapatılır.
 

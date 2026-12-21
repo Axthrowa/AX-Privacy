@@ -2,11 +2,11 @@
 // asked whether the element is an ad. Off by default; nothing leaves the device. The model runs
 // in an offscreen document (`offscreen/nano.ts`): the Prompt API is not exposed to workers.
 
+import { NANO_KEY } from '../engines/brain/local.ts';
 import type { NanoAvailability, NanoQuestion } from '../engines/brain/nano-judge.ts';
 
 export type { NanoAvailability, NanoQuestion };
 
-export const NANO_KEY = 'axBrainNano';
 const NANO_TARGET = 'ax-nano';
 const OFFSCREEN_URL = 'nano.html';
 

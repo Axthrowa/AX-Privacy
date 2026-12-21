@@ -126,6 +126,10 @@ const SIGN_IN_LABEL =
 const ACCOUNT_LABEL =
   /^giriş$|(?<!\p{L})(?:giriş yap\p{L}*|oturum aç\p{L}*|log ?in|sign ?in|(?:continue|connect) with (?:google|apple|facebook|microsoft|x|github|linkedin|e-?mail|phone)|(?:google|apple|facebook|microsoft|x|github|linkedin|e-?posta|telefon)(?: hesabi)? ile)(?!\p{L})/u;
 
+/** Signing out: only a site the user has an account on offers it. */
+const SIGN_OUT_LABEL =
+  /(?<!\p{L})(?:çikiş yap|güvenli çikiş|oturumu kapat|log ?out|sign ?out)(?!\p{L})/u;
+
 /** Lower-casing leaves Turkish İ as "i" plus a dot above, and I/ı differ by language. */
 function plainLabel(label: string): string | null {
   const text = label
@@ -145,6 +149,11 @@ export function isSignInLabel(label: string): boolean {
 /** A button that only signs in. */
 export function isAccountLabel(label: string): boolean {
   return ACCOUNT_LABEL.test(plainLabel(label) ?? '');
+}
+
+/** A button that signs out. */
+export function isSignOutLabel(label: string): boolean {
+  return SIGN_OUT_LABEL.test(plainLabel(label) ?? '');
 }
 
 /** How much proof a block needs; `strict` is the behavior before 5.9. */

@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BlockCount, MAX_COUNTED } from '../background/block-count.ts';
 
-function setup(data = new Map<string, number[]>()) {
+function setup(data = new Map<string, unknown>()) {
   const shown = vi.fn();
   const store = {
-    get: async (k: string) => structuredClone(data.get(k)),
-    set: async (k: string, v: number[]) => void data.set(k, structuredClone(v)),
-    remove: async (k: string) => void data.delete(k),
+    get: async (k: string) => structuredClone(data.get(k)) as never,
+    set: async (k: string, v: unknown) => void data.set(k, structuredClone(v)),
   };
   return { counts: new BlockCount(store, shown), shown, data };
 }
@@ -49,16 +48,43 @@ describe('BlockCount', () => {
     expect(await woken.count(1)).toBe(2);
   });
 
-  it('starts over on a new page and forgets a closed tab', async () => {
-    const { counts, data } = setup();
+  it('starts over when the page changes its address by script', async () => {
+    const { counts } = setup();
     await counts.blocked(1, 'https://t.example/a');
-    counts.reset(1);
+    await counts.reset(1);
     expect(await counts.count(1)).toBe(0);
     await counts.blocked(1, 'https://t.example/a');
     expect(await counts.count(1)).toBe(1);
+  });
+
+  it('starts over when a blocked request comes from another page of the tab', async () => {
+    const { counts, data } = setup();
+    await counts.blocked(1, 'https://t.example/a', 'doc-1');
+    await counts.blocked(1, 'https://t.example/b', 'doc-1');
+    expect(await counts.count(1, 'doc-1')).toBe(2);
+    // The browser cleared the icon itself; the new page has blocked nothing yet.
+    expect(await counts.count(1, 'doc-2')).toBe(0);
+    await counts.blocked(1, 'https://t.example/a', 'doc-2');
+    expect(await counts.count(1, 'doc-2')).toBe(1);
+    expect(await counts.count(1)).toBe(1);
+    // Asleep and woken again: the page it counted for is remembered too.
     await vi.runAllTimersAsync();
-    await counts.closed(1);
-    expect(data.size).toBe(0);
+    expect(await setup(data).counts.count(1, 'doc-1')).toBe(0);
+    expect(await setup(data).counts.count(1, 'doc-2')).toBe(1);
+  });
+
+  it('keeps every address when the first ones of a new page come at once', async () => {
+    const { counts } = setup();
+    await counts.blocked(1, 'https://ads.example/old.js', 'doc-1');
+    await Promise.all(
+      ['a', 'b', 'c'].map((f) => counts.blocked(1, `https://ads.example/${f}.js`, 'doc-2')),
+    );
+    expect(await counts.count(1, 'doc-2')).toBe(3);
+  });
+
+  it('reads the count an older version stored', async () => {
+    const { counts } = setup(new Map([['blocked:1', [11, 12]]]));
+    expect(await counts.count(1, 'doc-1')).toBe(2);
   });
 
   it('stops at its limit', async () => {

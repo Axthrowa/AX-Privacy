@@ -93,6 +93,8 @@ async function isIncognito(d: chrome.webRequest.OnHeadersReceivedDetails): Promi
       (t) => t.incognito,
       () => false,
     );
+    // Tab ids are not reused, so closed tabs only take room; a closing listener would wake the worker.
+    if (incognitoTabs.size >= 1000) incognitoTabs.clear();
     incognitoTabs.set(d.tabId, known);
   }
   return known;
@@ -169,7 +171,6 @@ export async function forgetAdSite(site: string): Promise<void> {
 /** `changed` runs when a domain moves to cookie or block, so the rules can be rebuilt. */
 export function installTrackerLearning(gate: () => Promise<LearnGate>, changed: () => void): void {
   hooks = { gate, changed };
-  chrome.tabs.onRemoved.addListener((tabId) => incognitoTabs.delete(tabId));
 }
 
 /**

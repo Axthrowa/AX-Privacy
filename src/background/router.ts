@@ -14,6 +14,7 @@ import {
   type DomFeatures,
   type LoginVerdict,
   type Message,
+  type PageEvent,
   type SenderKind,
 } from '../shared/messages.ts';
 import type {
@@ -134,6 +135,8 @@ export interface RouterDeps {
   clearStats(): Promise<StatsView>;
   exportSettings(s: Settings): SettingsExport | Promise<SettingsExport>;
   importSettings(raw: unknown, current: Settings): Settings | null;
+  /** A tab's top frame reports on its page (see the `page/event` message). */
+  pageEvent(tabId: number, url: string, event: PageEvent, to?: string): Promise<void>;
   restoreStats(raw: unknown): Promise<void>;
 }
 
@@ -477,6 +480,11 @@ export function createRouter(deps: RouterDeps) {
         }
         await deps.proceed(msg.url);
         return null;
+      case 'page/event':
+        if (ctx.tabId !== undefined && ctx.frameId === 0) {
+          await deps.pageEvent(ctx.tabId, ctx.url, msg.event, msg.to);
+        }
+        return null;
       case 'security/insecurePassword':
         if (ctx.tabId !== undefined && ctx.frameId === 0 && ctx.url.startsWith('http:')) {
           await deps.insecurePassword(ctx.tabId);
@@ -517,6 +525,7 @@ export function createRouter(deps: RouterDeps) {
           model: await deps.brainModel(),
           nano: nano.on && nano.availability === 'available',
           root,
+          site,
         };
       }
       case 'brain/ask': {

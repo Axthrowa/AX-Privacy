@@ -69,6 +69,7 @@ function setup(initial: Partial<Settings> = {}) {
     proceed: vi.fn(async () => undefined),
     pageList: vi.fn(async (): Promise<string | null> => 'Özel kurallar'),
     insecurePassword: vi.fn(async () => undefined),
+    pageEvent: vi.fn(async () => undefined),
     passwordElsewhere: vi.fn<(tabId: number, host: string) => Promise<void>>(async () => undefined),
     supportScam: vi.fn<(tabId: number) => Promise<void>>(async () => undefined),
     embedsLoaded: vi.fn(async (tabId: number) => tabId === 9),
@@ -274,6 +275,9 @@ describe('router', () => {
     // lastUpdated is a timestamp, so only the learned part is compared.
     expect(await route({ type: 'brain/model' }, content)).toMatchObject({
       model: { weights: createDefaultModel().weights, bias: createDefaultModel().bias },
+      // Kept by the page, which then answers itself on the site's next pages.
+      root: 'a.example',
+      site: 'a.example',
     });
     deps.load.mockResolvedValue({ ...(await deps.load()), pausedSites: ['a.example'] });
     expect(await route({ type: 'brain/model' }, content)).toBeNull();
@@ -700,6 +704,19 @@ describe('router', () => {
     await route(msg, { ...page('https://login.example/'), tabId: 4, frameId: 0 });
     await route(msg, { ...page('http://frame.example/'), tabId: 4, frameId: 2 });
     expect(deps.insecurePassword).toHaveBeenCalledExactlyOnceWith(4);
+  });
+
+  it('passes page events on from the top frame of a tab only', async () => {
+    const { route, deps } = setup();
+    const top = { ...page('https://news.example/a'), tabId: 4, frameId: 0 };
+    await route({ type: 'page/event', event: 'reloaded' }, top);
+    await route({ type: 'page/event', event: 'leaving', to: 'https://ad.example/' }, top);
+    await route({ type: 'page/event', event: 'shown' }, { ...top, frameId: 3 });
+    await route({ type: 'page/event', event: 'shown' }, page('https://news.example/a'));
+    expect(deps.pageEvent.mock.calls).toEqual([
+      [4, 'https://news.example/a', 'reloaded', undefined],
+      [4, 'https://news.example/a', 'leaving', 'https://ad.example/'],
+    ]);
   });
 
   it('lets embeds through per tab only while click-to-load is on for the site', async () => {

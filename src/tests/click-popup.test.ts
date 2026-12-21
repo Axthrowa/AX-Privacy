@@ -6,6 +6,7 @@ import {
   isScriptLink,
   isSignInLabel,
   isSignInUrl,
+  isSignOutLabel,
   isTabUnder,
   isTabUnderRedirect,
   shouldBlockOpen,
@@ -232,6 +233,20 @@ describe('sign-in signs', () => {
       expect(isAccountLabel(t), t).toBe(true);
     for (const t of ['Üye ol', 'Güncel giriş', 'Öde', 'Share', 'Continue with ads', 'Devam et', ''])
       expect(isAccountLabel(t), t).toBe(false);
+  });
+
+  it('knows the button that signs out, which only a site with an account shows', () => {
+    for (const t of [
+      'Çıkış Yap',
+      'ÇIKIŞ YAP',
+      'Güvenli Çıkış',
+      'Oturumu kapat',
+      'Log out',
+      'Sign out',
+    ])
+      expect(isSignOutLabel(t), t).toBe(true);
+    for (const t of ['Çıkış', 'Kapat', 'Close', 'Sign up', 'Outlet', 'Giriş Yap', ''])
+      expect(isSignOutLabel(t), t).toBe(false);
   });
 
   it('tells sign-in addresses from ad landings', () => {

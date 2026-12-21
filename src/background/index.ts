@@ -7,7 +7,7 @@ import {
   moduleOn,
   newFpSeed,
 } from '../engines/core/control.ts';
-import { BlockCount, watchBlocked } from './block-count.ts';
+import { BlockCount, forgetClosedTabs, pageOf, watchBlocked } from './block-count.ts';
 import { createMenu, createShortcuts } from './shortcuts.ts';
 import { parseMessage, senderKind, type Reply } from '../shared/messages.ts';
 import type { ConsentReport, Settings, YoutubeWarnings } from '../shared/types.ts';
@@ -15,10 +15,11 @@ import { L } from '../shared/i18n.ts';
 import { siteKey } from '../shared/url.ts';
 import { exportSettings, importSettings, loadSettings, saveSettings } from '../storage/settings.ts';
 import { parseStatsDump, StatsRecorder } from './stats.ts';
-import { clearCosmeticCache, cosmeticDom, cosmeticStart } from './cosmetic.ts';
+import { clearCosmeticCache, cosmeticDom, cosmeticStart, rememberMark } from './cosmetic.ts';
+import { pageMark } from './page-mark.ts';
+import { BRAIN_KEY } from '../engines/brain/local.ts';
 import { SCRIPTLET_DELTA_KEY, updateBuiltinLists } from './list-updates.ts';
 import {
-  analyzeUrl,
   assessRisk,
   loginBlockers,
   officialGov,
@@ -44,7 +45,6 @@ import { installSecurityGuard, proceed, wasProceeded } from './security.ts';
 import { syncSiteDataCleanup } from './site-data.ts';
 import { sponsorSegments } from './sponsor.ts';
 import {
-  BRAIN_KEY,
   brainPausedSites,
   brainPausedUntil,
   importBrain,
@@ -122,15 +122,15 @@ function scriptsKey(scripts: chrome.scripting.RegisteredContentScript[]): string
   );
 }
 
-/** Address of each tab's page, without the fragment: a same-page link is not a new page. */
-const pageUrls = new Map<number, string>();
-const withoutHash = (url: string) => url.split('#')[0] ?? url;
-
 const blockCount = new BlockCount(
   {
-    get: async (k) => (await chrome.storage.session.get(k))[k] as number[] | undefined,
+    get: async (k) => {
+      const v = (await chrome.storage.session.get(k))[k] as Parameters<typeof JSON.stringify>[0];
+      // A tab counting for the first time: a good moment to forget the ones that are gone.
+      if (v === undefined) void forgetClosedTabs().catch(() => undefined);
+      return v as never;
+    },
     set: (k, v) => chrome.storage.session.set({ [k]: v }),
-    remove: (k) => chrome.storage.session.remove(k),
   },
   (tabId) =>
     void (async () => setBadge(await loadSettings(), await chrome.tabs.get(tabId)))()
@@ -139,33 +139,8 @@ const blockCount = new BlockCount(
 );
 watchBlocked(blockCount);
 
-const onTabUpdated = (_tabId: number, change: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => {
-  if (change.url !== undefined || change.status === 'loading') {
-    void loadSettings().then((s) => setBadge(s, tab));
-  }
-};
-// The badge always has work: OFF on paused sites, "!" on fake-looking addresses, and the block
-// count to restart. Registered at the top so the event can wake the worker.
-chrome.tabs.onUpdated.addListener(onTabUpdated);
-const WEB = { url: [{ schemes: ['http', 'https'] }] };
-chrome.webNavigation.onCommitted.addListener((d) => {
-  if (d.frameId !== 0) return;
-  pageUrls.set(d.tabId, withoutHash(d.url));
-  blockCount.reset(d.tabId);
-}, WEB);
-// A page that changed its address by script (pushState), as YouTube does from video to video: a new
-// page for the user, so the count starts over.
-chrome.webNavigation.onHistoryStateUpdated.addListener((d) => {
-  if (d.frameId !== 0) return;
-  const page = withoutHash(d.url);
-  const before = pageUrls.get(d.tabId);
-  pageUrls.set(d.tabId, page);
-  if (before !== undefined && before !== page) blockCount.reset(d.tabId);
-}, WEB);
-chrome.tabs.onRemoved.addListener((tabId) => {
-  pageUrls.delete(tabId);
-  void blockCount.closed(tabId);
-});
+// The worker hears of new pages from the page-events content script, not from navigation events,
+// which fire on every page and would keep it awake for as long as pages keep opening.
 
 /** Events that fire on every navigation are subscribed only when something will use them. */
 function syncListeners(s: Settings): void {
@@ -218,6 +193,8 @@ async function apply(s: Settings): Promise<void> {
   await applyWebRtcPolicy(s).catch(() => undefined);
   await applyBrowserPrivacy(s).catch(() => undefined);
   syncListeners(s);
+  // What a tab shows once the browser has cleared the icon of a page it left.
+  await chrome.action.setBadgeText({ text: s.enabled ? '' : 'OFF' });
   const tabs = await chrome.tabs.query({});
   await Promise.all(tabs.map((t) => setBadge(s, t)));
 }
@@ -227,14 +204,11 @@ async function setBadge(s: Settings, tab: chrome.tabs.Tab): Promise<void> {
   const site = siteKey(tab.url);
   const off = site !== null && !isProtected(s, site);
   // A fake-looking address gets a red "!" without the popup being opened.
-  const warn =
-    !off &&
-    site !== null &&
-    moduleOn(s, site, 'security') &&
-    analyzeUrl(tab.url ?? '').some((f) => f.severity !== 'low');
+  const mark = off || site === null ? '' : pageMark(tab.url ?? '');
+  const warn = mark === 'warn' && moduleOn(s, site, 'security');
   // A government address gets a green check and says so on hover, also without the popup.
-  const gov = !off && !warn && site !== null && govZone(tab.url);
-  const blocked = s.badgeCount ? await blockCount.count(tab.id) : 0;
+  const gov = !warn && mark === 'gov' && govZone(tab.url);
+  const blocked = s.badgeCount ? await blockCount.count(tab.id, await pageOf(tab.id)) : 0;
   const text = off ? 'OFF' : warn ? '!' : gov ? '✓' : blocked > 0 ? String(blocked) : '';
   // The tab may close between query and update.
   await chrome.action.setBadgeText({ tabId: tab.id, text }).catch(() => undefined);
@@ -393,7 +367,7 @@ const router = createRouter({
   countPopupOpen,
   popupBlocked: async (tabId, url, host) => {
     await reports.popupBlocked(tabId, url, host);
-    await blockCount.blocked(tabId, `window://${host}`);
+    await blockCount.blocked(tabId, `window://${host}`, await pageOf(tabId));
   },
   tabReport: async (tabId) => {
     // Without detailed reports nothing tracks navigations, so the tab itself says where it is.
@@ -406,7 +380,7 @@ const router = createRouter({
     const pausedUntil = page.site ? await brainPausedUntil(page.site) : null;
     return {
       ...page,
-      blocked: await blockCount.count(tabId),
+      blocked: await blockCount.count(tabId, await pageOf(tabId)),
       brain:
         report.brain || pausedUntil
           ? { count: 0, reasons: {}, ...report.brain, pausedUntil }
@@ -485,22 +459,29 @@ const router = createRouter({
   },
   exportSettings: async (s) => ({ ...exportSettings(s), stats: await stats.dump() }),
   importSettings,
+  pageEvent: async (tabId, url, event, to) => {
+    if (event === 'reloaded') await reports.reloaded(tabId, url);
+    else if (event === 'changed') await blockCount.reset(tabId);
+    else if (event === 'leaving' && to !== undefined) popupGuard.leaving(tabId, url);
+    else if (event === 'shown') {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) return;
+      // Remembered for the site's next pages, which then ask only if there is a mark to show.
+      if (!tab.incognito) await rememberMark(url, pageMark(url));
+      await setBadge(await loadSettings(), tab);
+    }
+  },
   restoreStats: async (raw) => {
     const dump = parseStatsDump(raw);
     if (dump) await stats.restore(dump);
   },
 });
 
-installPopupGuard(loadSettings, (url, incognito, opener) => {
+const popupGuard = installPopupGuard(loadSettings, (url, incognito, opener) => {
   stats.popup(url, incognito);
-  if (opener !== undefined) void blockCount.blocked(opener, url);
+  if (opener !== undefined)
+    void (async () => blockCount.blocked(opener, url, await pageOf(opener)))();
 });
-chrome.webNavigation.onCommitted.addListener(
-  (d) => {
-    if (d.frameId === 0 && d.transitionType === 'reload') void reports.reloaded(d.tabId, d.url);
-  },
-  { url: [{ schemes: ['http', 'https'] }] },
-);
 void loadSettings().then(syncListeners);
 installSecurityGuard(
   loadSettings,

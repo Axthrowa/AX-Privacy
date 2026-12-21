@@ -1,5 +1,7 @@
 import { parse } from 'tldts';
 import { CACHE_PREFIX, domKey, startKey } from '../shared/cosmetic-cache.ts';
+import { SITE_INFO_PREFIX } from '../engines/brain/local.ts';
+import { markKey, MARK_PREFIX, type PageMark } from '../shared/page-mark.ts';
 import type { DomFeatures } from '../shared/messages.ts';
 import type { ExtendedRule, Settings } from '../shared/types.ts';
 import { cosmeticEngine } from './filters.ts';
@@ -12,10 +14,30 @@ function page(url: string) {
 
 const CACHE_MAX_BYTES = 5_000_000;
 
-/** Forgets cached page styles; the filters behind them changed. */
+/** What pages of a site seen before read from storage instead of asking the worker. */
+const SITE_CACHES = [CACHE_PREFIX, MARK_PREFIX, SITE_INFO_PREFIX];
+
+/**
+ * Forgets cached page styles, whose filters changed, and what else is kept by site, whose checks
+ * may have changed with a new version.
+ */
 export async function clearCosmeticCache(): Promise<void> {
   const all = await chrome.storage.local.get(null);
-  await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith(CACHE_PREFIX)));
+  await chrome.storage.local.remove(
+    Object.keys(all).filter((k) => SITE_CACHES.some((prefix) => k.startsWith(prefix))),
+  );
+}
+
+/** The icon's mark for the origin of `url`, read by the page-events content script. */
+export async function rememberMark(url: string, mark: PageMark): Promise<void> {
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return;
+  }
+  if ((await chrome.storage.local.getBytesInUse()) > CACHE_MAX_BYTES) await clearCosmeticCache();
+  await chrome.storage.local.set({ [markKey(origin)]: mark });
 }
 
 /** Keys carry the hostname, so pages in private windows are never remembered. */
