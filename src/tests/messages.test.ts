@@ -16,6 +16,19 @@ describe('parseMessage', () => {
       paused: true,
     });
   });
+  it('accepts page events only with a known event, and leaving only to a web address', () => {
+    expect(parseMessage({ type: 'page/event', event: 'reloaded', to: 'x' })).toEqual({
+      type: 'page/event',
+      event: 'reloaded',
+    });
+    expect(
+      parseMessage({ type: 'page/event', event: 'leaving', to: 'https://ad.example/x' }),
+    ).toEqual({ type: 'page/event', event: 'leaving', to: 'https://ad.example/x' });
+    expect(parseMessage({ type: 'page/event', event: 'leaving', to: 'javascript:1' })).toBeNull();
+    expect(parseMessage({ type: 'page/event', event: 'leaving' })).toBeNull();
+    expect(parseMessage({ type: 'page/event', event: 'other' })).toBeNull();
+    expect(CONTENT_TYPES.has('page/event')).toBe(true);
+  });
   it('accepts picker features only as 12 numbers in [0, 1]', () => {
     const features = new Array<number>(12).fill(0.5);
     expect(parseMessage({ type: 'picker/add', selector: '.ad', features })).toEqual({

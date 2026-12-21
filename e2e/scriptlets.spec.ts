@@ -377,6 +377,13 @@ test('the element picker sees through click-catching layers and over frames of o
 test('every regex rule shipped in a ruleset is one the browser accepts, within its limit', async ({
   worker,
 }) => {
+  // Switched on while the extension sets itself up.
+  await expect
+    .poll(() =>
+      worker.evaluate(async () => (await chrome.declarativeNetRequest.getEnabledRulesets()).length),
+    )
+    .toBeGreaterThan(0);
+  await setUpDone(worker);
   const out = await worker.evaluate(async () => {
     const enabled = await chrome.declarativeNetRequest.getEnabledRulesets();
     const bad: string[] = [];

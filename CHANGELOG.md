@@ -2,6 +2,14 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.0
+
+- **Profil menüsü artık gizlenmiyor:** avatar ya da "Hesabım" düğmesinin açtığı menü sayfanın üstünde durduğu için AX-Brain onu reklam sanıyordu. "Çıkış Yap" / "Sign out" içeren kutu artık hesap kutusu sayılır. Menü açtığını bildiren bir düğmenin (`aria-haspopup`, `aria-expanded`) hemen yanında açılan kutu da korunur. Aynı tıklamayla başka yerde açılan reklam yine gizlenir.
+- **Açılmamış kutu önceden kapatılmıyor:** sayfada gizli bekleyen menü ve pencereler, daha açılmadan reklam sayılıp kapatılabiliyordu; düğmeye basınca da açılmıyorlardı. Artık ekrana geldiklerinde değerlendirilirler.
+- **Arka plan boşuna uyanmıyor:** simge sayacı, sahte adres uyarısı ve yenileme sezgisi her sayfa açılışını dinliyordu. Artık sayfa yalnız bildirecek bir şey olduğunda haber verir; daha önce açılmış bir sitenin AX-Brain modeli de depodan okunur. Aynı sitede gezinirken arka planın uyanık kaldığı süre %99'dan %24'e indi.
+- **Filtre listeleri AX-Brain'den önce çalışır:** listenin zaten gizleyeceği kutu için ayrıca tahmin yapılmaz.
+- **Sayaç eksik saymıyor:** yeni sayfada aynı anda engellenen adreslerden yalnız biri sayılabiliyordu.
+
 ## 6.2.0
 
 - **Yanlış engeller sürüm beklemeden düzelir:** yeni "AX Uyumluluk" listesi (`filters/ax-compat.txt`) bu depoda durur; eklenti onu öteki listelerle birlikte 12 saatte bir günceller. Bir sitede engellenen dosyayı açabilir, gizlenen kutuyu gösterebilir, sitenin pencerelerine izin verebilir (`@@*$popup,domain=site.example`). Yalnız istisnalar geçerlidir: liste hiçbir şeyi engelleyemez ya da gizleyemez. Pencere izni Sıkı kipte uygulanmaz. Şu an boştur; Listeler sayfasından kapatılabilir.

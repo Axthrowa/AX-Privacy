@@ -48,10 +48,12 @@ const USER_TRANSITIONS = new Set([
 /**
  * True only for a navigation the page started by itself (a script or meta refresh). Bookmarks,
  * typed URLs, reload, back/forward and the user's own link clicks are never page redirects.
+ * `scripted`: the page itself said a script, not the user, started it; the browser calls a
+ * script's later navigation (from a timer, say) a link.
  */
-export function isPageRedirect(d: CommitDetails): boolean {
+export function isPageRedirect(d: CommitDetails, scripted = false): boolean {
   const q = d.transitionQualifiers ?? [];
   if (q.includes('from_address_bar') || q.includes('forward_back')) return false;
   if (d.transitionType && USER_TRANSITIONS.has(d.transitionType)) return false;
-  return q.includes('client_redirect');
+  return scripted || q.includes('client_redirect');
 }

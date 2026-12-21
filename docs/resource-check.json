@@ -1,11 +1,17 @@
 {
-  "measuredAt": "2026-11-17T17:27:18.701Z",
+  "measuredAt": "2026-12-21T11:50:02.562Z",
   "windowMs": 120000,
   "results": [
     {
       "label": "AX Privacy",
       "visits": 12,
-      "alivePercent": 41,
+      "alivePercent": 24,
+      "starts": 1
+    },
+    {
+      "label": "AX Privacy, reklamsız sayfalar",
+      "visits": 12,
+      "alivePercent": 24,
       "starts": 1
     },
     {
@@ -13,12 +19,6 @@
       "visits": 12,
       "alivePercent": 99,
       "starts": 1
-    },
-    {
-      "label": "uBO Lite",
-      "visits": 12,
-      "alivePercent": 0,
-      "starts": 0
     }
   ]
 }

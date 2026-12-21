@@ -88,7 +88,8 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   for (let at = 2; at <= total - 1; at++) {
     await popup.getByRole('button', { name: 'Hayır, devam et' }).click();
   }
-  await expect(popup.getByText(`Adım ${total - 1}/${total - 1}:`)).toBeVisible();
+  // Each step rebuilds the rules, and the clicks above did not wait for them.
+  await expect(popup.getByText(`Adım ${total - 1}/${total - 1}:`)).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(async () => (await settings(worker)).pausedSites)
     .toContain('nexus-test.example');

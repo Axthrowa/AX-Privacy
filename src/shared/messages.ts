@@ -114,6 +114,12 @@ export interface Api {
   'security/proceed': { req: { url: string }; res: null };
   /** A top-level http: page has a password field. */
   'security/insecurePassword': { req: NoPayload; res: null };
+  /**
+   * From a tab's top frame, so that no navigation event has to wake the worker on every page: it
+   * was shown and has a mark to show (or none is known yet), it was reloaded, it changed its
+   * address by script, or a script is taking it to another site (`to`).
+   */
+  'page/event': { req: { event: PageEvent; to?: string }; res: null };
   /** The top page's password form posts to another site (its host). */
   'security/passwordElsewhere': { req: { host: string }; res: null };
   /** From the page: crypto mining seen; `stopped` when its workers were ended. */
@@ -135,9 +141,10 @@ export interface Api {
   /** AX-Brain model for the ad scanner; null when protection is off for the site. */
   /** `nano`: layer 3 is on and its model ready, so unsure elements may be asked about. */
   /** `root`: the asking frame's registrable domain, so the page needs no public suffix list. */
+  /** `site`: the tab's site, by which AX-Brain is paused; see engines/brain/local.ts. */
   'brain/model': {
     req: NoPayload;
-    res: { model: BrainModel; nano: boolean; root: string } | null;
+    res: { model: BrainModel; nano: boolean; root: string; site: string | null } | null;
   };
   /** From the page: is this unsure element an ad? Gemini Nano on the device answers (layer 3). */
   'brain/ask': { req: NanoQuestion; res: boolean | null };
@@ -188,6 +195,9 @@ export type Message = { [K in MessageType]: { type: K } & Api[K]['req'] }[Messag
 export type Reply<T> = { ok: true; data: T } | { ok: false; error: string };
 export type SenderKind = 'ui' | 'content';
 
+export type PageEvent = 'shown' | 'reloaded' | 'changed' | 'leaving';
+const PAGE_EVENTS: readonly PageEvent[] = ['shown', 'reloaded', 'changed', 'leaving'];
+
 /** Message types a web page's content script may send; everything else is extension-UI only. */
 export const CONTENT_TYPES: ReadonlySet<MessageType> = new Set<MessageType>([
   'cosmetic/start',
@@ -200,6 +210,7 @@ export const CONTENT_TYPES: ReadonlySet<MessageType> = new Set<MessageType>([
   'popup/allowHere',
   'consent/msg',
   'security/insecurePassword',
+  'page/event',
   'security/passwordElsewhere',
   'security/miner',
   'security/login',
@@ -520,6 +531,14 @@ export function parseMessage(raw: unknown): Message | null {
       return m.brand === null || (typeof m.brand === 'string' && Object.hasOwn(BRANDS, m.brand))
         ? { type: m.type, brand: m.brand }
         : null;
+    case 'page/event': {
+      const event = PAGE_EVENTS.find((e) => e === m.event);
+      if (!event) return null;
+      if (event !== 'leaving') return { type: m.type, event };
+      return typeof m.to === 'string' && m.to.length <= 4096 && /^https?:\/\//i.test(m.to)
+        ? { type: m.type, event, to: m.to }
+        : null;
+    }
     case 'security/miner':
       return typeof m.stopped === 'boolean' ? { type: m.type, stopped: m.stopped } : null;
     case 'security/passwordElsewhere':

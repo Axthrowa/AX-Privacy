@@ -1,7 +1,5 @@
 import { normalizeModel, train, type BrainModel } from '../engines/brain/brain.ts';
-
-/** Same key as the v4 JS line, so a model trained there carries over. */
-export const BRAIN_KEY = 'axBrainModel';
+import { BRAIN_KEY, PAUSED_KEY } from '../engines/brain/local.ts';
 
 export async function loadBrain(): Promise<BrainModel> {
   return normalizeModel((await chrome.storage.local.get(BRAIN_KEY))[BRAIN_KEY]);
@@ -24,7 +22,6 @@ export function trainBrainAll(vectors: number[][], label: 0 | 1): Promise<void> 
   return run;
 }
 
-const PAUSED_KEY = 'axBrainPaused';
 /** How long AX-Brain rests on a site after the user said it broke something. */
 export const BRAIN_PAUSE_MS = 7 * 24 * 60 * 60_000;
 

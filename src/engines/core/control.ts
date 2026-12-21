@@ -136,6 +136,8 @@ export const CONTENT_SCRIPT_FILES = {
   'brain-signals': 'content/brain-signals.js',
   'miner-guard': 'content/miner-guard.js',
   'page-security': 'content/page-security.js',
+  'page-events': 'content/page-events.js',
+  'page-off': 'content/page-off.js',
 } as const;
 /**
  * Main-world scripts cannot receive a value from the worker synchronously, so the fingerprint
@@ -749,6 +751,21 @@ export function contentScripts(
     });
   }
   // Nothing to match: the browser rejects an empty list, and the script has nowhere to run.
+  // In place of navigation events, which would wake the worker on every page.
+  scripts.push({
+    ...script('page-events'),
+    matches: ['http://*/*', 'https://*/*'],
+    excludeMatches: [...ALWAYS_EXCLUDED, ...s.pausedSites.flatMap(sitePatterns)],
+    allFrames: false,
+  });
+  if (s.pausedSites.length > 0) {
+    scripts.push({
+      ...script('page-off'),
+      matches: s.pausedSites.flatMap(sitePatterns),
+      excludeMatches: ALWAYS_EXCLUDED,
+      allFrames: false,
+    });
+  }
   return scripts.filter((c) => (c.matches?.length ?? 0) > 0);
 }
 

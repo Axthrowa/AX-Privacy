@@ -96,3 +96,81 @@ test('AX-Brain leaves sign-in boxes alone and still hides ad layers', async ({
   await expect(p.locator('#late')).toBeHidden();
   server.close();
 });
+
+const LINKS = '<a href="/hesabim">Hesabım</a><br><a href="/siparislerim">Siparişlerim</a><br>';
+const AVATAR = '<img src="/me.gif" width="40" height="40" alt="">';
+const FLOATING = 'position:absolute;width:280px;height:320px;z-index:9999';
+const ON_TOP = 'position:fixed;width:300px;height:250px;z-index:99999';
+/** Account menus as sites build them: attributes of the button, style and content of the menu. */
+const MENUS: Record<string, [string, string, string]> = {
+  avatar: ['', ON_TOP, `${AVATAR}${LINKS}<a href="/cikis">Çıkış Yap</a>`],
+  progress: ['', FLOATING, `<p>Profilin %60 tamamlandı</p>${LINKS}<button>Çıkış Yap</button>`],
+  promo: ['', FLOATING, `<p>Devam et, premium kazan</p>${LINKS}<button>Çıkış Yap</button>`],
+  otherSite: [
+    '',
+    ON_TOP,
+    `${AVATAR}<a href="http://help.nexus-other.example/">Help</a><button>Sign out</button>`,
+  ],
+  // Nothing about signing out: the button says that it opens a menu.
+  declared: [
+    'aria-haspopup="menu" aria-expanded="false"',
+    ON_TOP,
+    '<p>Profilin %60 tamamlandı</p><a href="http://blog.nexus-other.example/">Blog</a><button>Tema</button>',
+  ],
+};
+
+/** `ready`: menu and ad are in the page from the start and the click only shows them. */
+const menuPage = (name: string, ready: boolean) => {
+  const [attrs, style, body] = MENUS[name] ?? ['', '', ''];
+  const menu = (extra: string) =>
+    `<div id="menu" style="${style};right:20px;top:60px;background:#fff;${extra}">${body}</div>`;
+  const ad = `<div id="ad" style="position:fixed;left:0;bottom:0;width:300px;height:250px;z-index:99999">
+    <a href="http://bet.nexus-other.example/?clickid=1">Kazan</a><button aria-label="close">×</button></div>`;
+  return `<!doctype html><meta charset="utf-8"><title>${name}</title>
+<button id="me" ${attrs} style="position:absolute;right:20px;top:10px">Hesap</button>
+<main><h1>Haber</h1><p>${'Ürün açıklaması burada. '.repeat(80)}</p></main>${ready ? `${menu('display:none')}<div id="slot" hidden>${ad}</div>` : ''}
+<script>document.getElementById('me').onclick = () => {
+  const m = document.getElementById('menu');
+  if (m) {
+    m.style.display = 'block';
+    document.getElementById('slot').hidden = false;
+  } else document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(ad + menu(''))});
+};</script>`;
+};
+
+test('AX-Brain leaves account menus open and still hides the ad that came with the click', async ({
+  context,
+  worker,
+}) => {
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).some((c) => c.id === 'brain-scan'),
+      ),
+    )
+    .toBe(true);
+  const { port, server } = await startServer((req, res) => {
+    const [name = '', ready] = (req.url ?? '').slice(1).split('?');
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(menuPage(name, ready === 'ready'));
+  });
+  try {
+    const seen: Record<string, string> = {};
+    const names = Object.keys(MENUS).flatMap((n) => [n, `${n}?ready`]);
+    await Promise.all(
+      names.map(async (name) => {
+        const p = await context.newPage();
+        await p.goto(`http://www.nexus-test.example:${port}/${name}`);
+        await p.waitForTimeout(1000);
+        await p.click('#me');
+        await p.waitForTimeout(2000);
+        const state = async (id: string) =>
+          (await p.locator(id).isVisible()) ? 'shown' : 'hidden';
+        seen[name] = `menu ${await state('#menu')}, ad ${await state('#ad')}`;
+      }),
+    );
+    expect(seen).toEqual(Object.fromEntries(names.map((name) => [name, 'menu shown, ad hidden'])));
+  } finally {
+    server.close();
+  }
+});

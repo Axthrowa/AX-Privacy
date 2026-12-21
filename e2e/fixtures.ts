@@ -26,6 +26,7 @@ export const BASE_SCRIPTS = [
   'gpc',
   'link-clean',
   'miner-guard',
+  'page-events',
   'page-security',
   'popup-notice',
   'popups',

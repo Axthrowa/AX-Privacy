@@ -15,6 +15,8 @@ import type { ExtendedRule, Settings } from '../shared/types.ts';
 declare global {
   /** Absent when custom rules or user lists exist: their words are not in the built table. */
   var __nexusTokens: string | undefined;
+  /** Settles once the filter lists have hidden what the page held at first; AX-Brain waits for it. */
+  var __axFiltersDone: Promise<void> | undefined;
 }
 
 // Hiding CSS comes from the background's `insertCSS` or, on a site seen before, from storage. This
@@ -78,6 +80,9 @@ async function cached(key: string): Promise<CachedStyle<ExtendedRule> | undefine
   return (await chrome.storage.local.get(key))[key] as CachedStyle<ExtendedRule> | undefined;
 }
 
+let filtersDone: () => void = () => undefined;
+self.__axFiltersDone = new Promise((done) => (filtersDone = done));
+
 const storedSheets: CSSStyleSheet[] = [];
 /** Asks the worker for what storage supplied: its `insertCSS` outranks the page's own `!important`. */
 const askWorker: (() => void)[] = [];
@@ -139,11 +144,12 @@ async function wordTables(): Promise<Uint32Array[] | null> {
 
 async function startMonitor(): Promise<void> {
   const tables = await wordTables();
+  const first: Promise<void>[] = [];
   const monitor = new DOMMonitor((update) => {
     if (update.type === 'features') {
       const { classes, ids, hrefs } = tables ? knownFeatures(update, tables) : update;
       if (classes.length + ids.length + hrefs.length === 0) return;
-      void (async () => {
+      const pass = (async () => {
         const features = { classes, ids, hrefs };
         const stored = location.hostname
           ? await cached(domKey(location.hostname, features))
@@ -155,12 +161,16 @@ async function startMonitor(): Promise<void> {
           addExtended((await send('cosmetic/dom', features)).extended);
         }
       })().catch(() => undefined);
+      if (!monitoring) first.push(pass);
     } else {
       schedule();
     }
   });
+  let monitoring = false;
   monitor.queryAll(window);
+  monitoring = true;
   monitor.start(window);
+  void Promise.all(first).then(filtersDone);
 }
 
 // A plain click stays a popup candidate: ad scripts open popups from ordinary clicks.
@@ -192,4 +202,4 @@ void (async () => {
       void startMonitor();
     }
   })
-  .catch(() => undefined);
+  .catch(filtersDone);

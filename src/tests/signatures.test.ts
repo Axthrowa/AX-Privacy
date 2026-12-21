@@ -41,6 +41,12 @@ describe('isPageRedirect', () => {
       isPageRedirect({ transitionType: 'link', transitionQualifiers: ['client_redirect'] }),
     ).toBe(true);
     expect(isPageRedirect({ transitionType: 'link', transitionQualifiers: [] })).toBe(false);
+    // A script's own navigation reads as a link; the page said a script started it.
+    expect(isPageRedirect({ transitionType: 'link', transitionQualifiers: [] }, true)).toBe(true);
+    expect(isPageRedirect({ transitionType: 'typed', transitionQualifiers: [] }, true)).toBe(false);
+    expect(
+      isPageRedirect({ transitionType: 'link', transitionQualifiers: ['forward_back'] }, true),
+    ).toBe(false);
     expect(isPageRedirect({ transitionType: 'auto_bookmark', transitionQualifiers: [] })).toBe(
       false,
     );

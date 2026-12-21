@@ -105,11 +105,14 @@ async function saveCustom(dash: Page, text: string) {
 
 /** Waits until onInstalled has registered the content script, then opens the test site. */
 const openPage = async (context: BrowserContext, worker: Worker) => {
+  // A paused site adds its own; the others must all be there.
   await expect
     .poll(() =>
-      worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length),
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).map((c) => c.id),
+      ),
     )
-    .toBe(BASE_SCRIPTS.length);
+    .toEqual(expect.arrayContaining(BASE_SCRIPTS));
   const page = await context.newPage();
   await page.goto(`${host('site.nexus-test.example')}/`);
   return page;
@@ -226,6 +229,50 @@ test('after a link opens in a new tab, a script cannot send the tab left behind 
   await next.waitForURL(/fine\.nexus-third\.example/);
 });
 
+test('a script cannot send its own tab to an ad without opening one, and two reloads are noticed', async ({
+  context,
+  extensionId,
+  worker,
+}) => {
+  const page = await openPage(context, worker);
+  const site = page.url();
+  // No list blocks it; its address is a pop-under's.
+  const ad = `${host('www.nexus-third.example')}/go?zone_id=1&click_id=2`;
+  const redirect = () =>
+    page.evaluate((url) => {
+      const s = document.createElement('script');
+      s.textContent = `setTimeout(() => { location.href = ${JSON.stringify(url)}; }, 200)`;
+      document.body.append(s);
+    }, ad);
+  // The ad may open before the worker hears of it, as when it has to wake up first.
+  await worker.evaluate(() => {
+    setTimeout(() => {
+      const until = Date.now() + 1200;
+      while (Date.now() < until);
+    }, 50);
+  });
+  await redirect();
+  await page.waitForTimeout(3000);
+  expect(page.url()).toBe(site);
+  await redirect();
+  await page.waitForTimeout(1500);
+  expect(page.url()).toBe(site);
+
+  // Reloading twice in a row is how people say a page does not work.
+  await page.reload();
+  await page.reload();
+  const dash = await dashboard(context, extensionId);
+  const reloaded = () =>
+    dash.evaluate(async () => {
+      const [tab] = (await chrome.tabs.query({})).filter((t) => t.url?.includes('site.nexus'));
+      const r = (await chrome.runtime.sendMessage({ type: 'tab/report', tabId: tab?.id })) as {
+        data: { reloaded: boolean };
+      };
+      return r.data.reloaded;
+    });
+  await expect.poll(reloaded).toBe(true);
+});
+
 test('a click on an embedded player does not open the site of its ad script', async ({
   context,
   worker,
@@ -271,24 +318,27 @@ test('a script cannot swap a clicked on-site link for another site in the same t
 });
 
 test('built-in rulesets are enabled and block a real tracker URL', async ({ context, worker }) => {
-  expect(
-    (await worker.evaluate(() => chrome.declarativeNetRequest.getEnabledRulesets())).sort(),
-  ).toEqual([
-    'adguard-tr',
-    'adguard-urltracking',
-    'ax-compat',
-    'brave-unbreak',
-    'easylist',
-    'easyprivacy',
-    'pgl',
-    'ublock',
-    'ublock-badware',
-    'ublock-privacy',
-    'ublock-quick-fixes',
-    'ublock-resource-abuse',
-    'ublock-unbreak',
-    'urlhaus',
-  ]);
+  // Switched on while the extension sets itself up.
+  await expect
+    .poll(async () =>
+      (await worker.evaluate(() => chrome.declarativeNetRequest.getEnabledRulesets())).sort(),
+    )
+    .toEqual([
+      'adguard-tr',
+      'adguard-urltracking',
+      'ax-compat',
+      'brave-unbreak',
+      'easylist',
+      'easyprivacy',
+      'pgl',
+      'ublock',
+      'ublock-badware',
+      'ublock-privacy',
+      'ublock-quick-fixes',
+      'ublock-resource-abuse',
+      'ublock-unbreak',
+      'urlhaus',
+    ]);
   const page = await openPage(context, worker);
   expect(await loadScript(page, `http://www.googletagmanager.com:${port}/gtm.js?id=GTM-X`)).toBe(
     'error',

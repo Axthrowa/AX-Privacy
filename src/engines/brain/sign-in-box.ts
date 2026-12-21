@@ -1,4 +1,9 @@
-import { isAccountLabel, isSignInUrl, isTrustedDestination } from '../popup/click.ts';
+import {
+  isAccountLabel,
+  isSignInUrl,
+  isSignOutLabel,
+  isTrustedDestination,
+} from '../popup/click.ts';
 import { AD_LINK_PARAMS, AD_LINK_PATHS, otherSite } from './brain.ts';
 
 // Sign-in boxes look like ads to the scorer: fixed, on top, with a close button and the words
@@ -35,13 +40,15 @@ function asksToSignIn(el: Element, root: string): boolean {
   if (el.querySelector(ACCOUNT_PARTS)) return true;
   const links = [...el.querySelectorAll<HTMLAnchorElement>('a[href]')];
   if (el.tagName === 'A') links.push(el as HTMLAnchorElement);
-  if (links.some((a) => leadsAway(a.href, root))) return false;
-  return [...el.querySelectorAll('button, [role="button"]'), ...links].some((c) =>
-    isAccountLabel(labelOf(c)),
-  );
+  const buttons = [...el.querySelectorAll('button, [role="button"], [role="menuitem"]')];
+  const staying = links.filter((a) => !leadsAway(a.href, root));
+  // An account menu may also link to the site's help pages or apps elsewhere.
+  if ([...buttons, ...staying].some((c) => isSignOutLabel(labelOf(c)))) return true;
+  if (staying.length < links.length) return false;
+  return [...buttons, ...links].some((c) => isAccountLabel(labelOf(c)));
 }
 
-/** A box, button or dialog part that is about signing in. `root`: the page's registrable domain. */
+/** A box, button or dialog part that is about signing in or out, such as an account menu. `root`: the page's registrable domain. */
 export function isSignInBox(el: Element, root: string): boolean {
   if (asksToSignIn(el, root)) return true;
   const dialog = el.closest('dialog, [role="dialog"], [aria-modal="true"]');

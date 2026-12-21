@@ -1,7 +1,7 @@
 import { moduleOn } from '../engines/core/control.ts';
 import type { Settings } from '../shared/types.ts';
 import { siteKey } from '../shared/url.ts';
-import { isPageRedirect, isPopunderUrl } from '../engines/popup/signatures.ts';
+import { isPageRedirect, isPopunderUrl, type CommitDetails } from '../engines/popup/signatures.ts';
 import { popupMatcher } from './filters.ts';
 
 /** How long a new tab counts as a popup of its opener; covers ad-server redirect chains. */
@@ -92,7 +92,10 @@ async function check(
  * Closes new tabs whose URL matches a `$popup` filter, judged against the opener frame's URL.
  * Tabs the user opened on purpose (middle/ctrl-click, "open in new tab") are never closed.
  */
-export function installPopupGuard(load: () => Promise<Settings>, onPopup?: OnPopup): void {
+export function installPopupGuard(
+  load: () => Promise<Settings>,
+  onPopup?: OnPopup,
+): { leaving(tabId: number, from: string): void } {
   const onNav = (d: { tabId: number; frameId: number; url: string }) => {
     if (d.frameId === 0) void check(load, d.tabId, d.url, onPopup);
   };
@@ -108,26 +111,38 @@ export function installPopupGuard(load: () => Promise<Settings>, onPopup?: OnPop
       onPopup?.(d.url, incognito, opener);
     })();
   };
-  // Navigation events fire for every page; they are watched only while a new tab is in question.
+  const onRedirect = redirectGuard(load, onPopup);
+  // Navigation events fire for every page; they are watched only while a new tab is in question
+  // or a script takes the page to another site.
   let watching: ReturnType<typeof setTimeout> | null = null;
   const watch = () => {
     if (watching) clearTimeout(watching);
     else {
       chrome.webNavigation.onBeforeNavigate.addListener(onNav);
       chrome.webNavigation.onCommitted.addListener(onNav);
+      chrome.webNavigation.onCommitted.addListener(onRedirect, WEB);
       chrome.webNavigation.onErrorOccurred.addListener(onError);
     }
     watching = setTimeout(() => {
       watching = null;
       pending.clear();
+      lastPage.clear();
+      scripted.clear();
       chrome.webNavigation.onBeforeNavigate.removeListener(onNav);
       chrome.webNavigation.onCommitted.removeListener(onNav);
+      chrome.webNavigation.onCommitted.removeListener(onRedirect);
       chrome.webNavigation.onErrorOccurred.removeListener(onError);
     }, WINDOW_MS);
   };
-  installRedirectGuard(load, onPopup);
   chrome.webNavigation.onCreatedNavigationTarget.addListener((d) => {
     watch();
+    // The tab left behind may be sent to an ad next; the page it shows now is where it goes back.
+    void chrome.webNavigation
+      .getFrame({ tabId: d.sourceTabId, frameId: 0 })
+      .then((top) => {
+        if (top?.url && !lastPage.has(d.sourceTabId)) lastPage.set(d.sourceTabId, top.url);
+      })
+      .catch(() => undefined);
     void (async () => {
       const byUser = new Promise<boolean>((done) =>
         setTimeout(() => done(openedByUser(d.sourceTabId, d.url)), USER_OPEN_GRACE_MS),
@@ -145,32 +160,52 @@ export function installPopupGuard(load: () => Promise<Settings>, onPopup?: OnPop
       await check(load, d.tabId, d.url, onPopup);
     })();
   });
+  return {
+    /** The page-events script says a script is taking the tab's page `from` to another site. */
+    leaving(tabId, from) {
+      lastPage.set(tabId, from);
+      scripted.add(tabId);
+      watch();
+      // A fast ad may have opened before this message arrived; no event will tell of it anymore.
+      void chrome.webNavigation
+        .getFrame({ tabId, frameId: 0 })
+        .then((top) => {
+          if (!top || !scripted.has(tabId) || !/^https?:/.test(top.url)) return;
+          if (siteKey(top.url) !== siteKey(from)) onRedirect({ tabId, frameId: 0, url: top.url });
+        })
+        .catch(() => undefined);
+    },
+  };
 }
 
-/** Last committed top-level URL per tab; lost with the worker, which then lets the next one pass. */
+const WEB = { url: [{ schemes: ['http', 'https'] }] };
+
+/**
+ * Last committed top-level URL per tab, while navigations are watched; a tab without one lets its
+ * next navigation pass.
+ */
 const lastPage = new Map<number, string>();
+/** Tabs whose page said a script is taking it to another site. */
+const scripted = new Set<number>();
 
 /**
  * Pop-under scripts also turn the current tab into the ad with a script redirect. When a page
  * redirects its own tab cross-site to a `$popup` match or a pop-under URL, the tab goes back.
  */
-function installRedirectGuard(load: () => Promise<Settings>, onPopup?: OnPopup): void {
-  chrome.webNavigation.onCommitted.addListener(
-    (d) => {
-      if (d.frameId !== 0) return;
-      const prev = lastPage.get(d.tabId);
-      lastPage.set(d.tabId, d.url);
-      if (!prev || !isPageRedirect(d) || siteKey(prev) === siteKey(d.url)) return;
-      void (async () => {
-        const s = await load();
-        if (!s.shields.popups || !moduleOn(s, siteKey(prev), 'network')) return;
-        if (!(await popupMatcher(s))(d.url, prev) && !isPopunderUrl(d.url)) return;
-        lastPage.set(d.tabId, prev);
-        await chrome.tabs.update(d.tabId, { url: prev }).catch(() => undefined);
-        onPopup?.(d.url, await isPrivateTab(d.tabId));
-      })();
-    },
-    { url: [{ schemes: ['http', 'https'] }] },
-  );
-  chrome.tabs.onRemoved.addListener((tabId) => lastPage.delete(tabId));
+function redirectGuard(load: () => Promise<Settings>, onPopup?: OnPopup) {
+  return (d: { tabId: number; frameId: number; url: string } & CommitDetails) => {
+    if (d.frameId !== 0) return;
+    const prev = lastPage.get(d.tabId);
+    lastPage.set(d.tabId, d.url);
+    const byScript = scripted.delete(d.tabId);
+    if (!prev || !isPageRedirect(d, byScript) || siteKey(prev) === siteKey(d.url)) return;
+    void (async () => {
+      const s = await load();
+      if (!s.shields.popups || !moduleOn(s, siteKey(prev), 'network')) return;
+      if (!(await popupMatcher(s))(d.url, prev) && !isPopunderUrl(d.url)) return;
+      lastPage.set(d.tabId, prev);
+      await chrome.tabs.update(d.tabId, { url: prev }).catch(() => undefined);
+      onPopup?.(d.url, await isPrivateTab(d.tabId));
+    })();
+  };
 }

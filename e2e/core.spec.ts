@@ -92,9 +92,9 @@ test('custom hiding rule from the dashboard hides the element, pausing restores 
     async (url) => (await chrome.tabs.query({ url: `${url}/*` }))[0]?.id,
     origin,
   );
-  expect(await worker.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabId)).toBe(
-    'OFF',
-  );
+  await expect
+    .poll(() => worker.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabId))
+    .toBe('OFF');
 
   await dash.getByRole('button', { name: 'Korumayı aç' }).click();
   await expect(dash.getByText('Duraklatılan site yok.')).toBeVisible();

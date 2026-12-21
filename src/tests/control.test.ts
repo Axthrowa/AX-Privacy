@@ -216,6 +216,21 @@ describe('contentScripts', () => {
     }
     expect(byId.get('cosmetic')?.excludeMatches ?? []).not.toContain('*://*.gov.tr/*');
   });
+  it('watches each page in its top frame, and only marks paused sites as off', () => {
+    const s = { ...on, pausedSites: ['paused.example'] };
+    const byId = new Map(contentScripts(s).map((c) => [c.id, c]));
+    const events = byId.get('page-events');
+    expect(events?.allFrames).toBe(false);
+    expect(events?.matches).toEqual(['http://*/*', 'https://*/*']);
+    expect(events?.excludeMatches).toContain('*://*.paused.example/*');
+    // Government sites get their check mark from it.
+    expect(events?.excludeMatches).not.toContain('*://*.gov.tr/*');
+    expect(byId.get('page-off')).toMatchObject({
+      allFrames: false,
+      matches: expect.arrayContaining(['*://*.paused.example/*']) as unknown,
+    });
+    expect(contentScripts(on).map((c) => c.id)).not.toContain('page-off');
+  });
   it('registers nothing when globally off', () => {
     expect(contentScripts({ ...on, enabled: false })).toEqual([]);
   });
@@ -255,6 +270,7 @@ describe('contentScripts', () => {
       'scriptlets',
       'miner-guard',
       'page-security',
+      'page-events',
     ]);
     const scripts = contentScripts({
       ...on,
@@ -274,8 +290,12 @@ describe('contentScripts', () => {
       'consent-eval',
       'fp-noise',
       'fp-strict',
+      'page-events',
+      'page-off',
     ]);
-    for (const s of scripts) expect(s.excludeMatches).toContain('*://a.com/*');
+    for (const s of scripts.filter((c) => c.id !== 'page-off')) {
+      expect(s.excludeMatches).toContain('*://a.com/*');
+    }
     const fp = scripts.filter((s) => s.id.startsWith('fp-'));
     for (const s of fp) expect(s).toMatchObject({ world: 'MAIN', matchOriginAsFallback: true });
     const consent = scripts.find((s) => s.id === 'consent');
@@ -294,6 +314,7 @@ describe('contentScripts', () => {
       'miner-guard',
       'page-security',
       'fp-noise',
+      'page-events',
     ]);
   });
   it('spells the session fingerprint seed with files that run before the noise script', () => {
@@ -325,6 +346,8 @@ describe('contentScripts', () => {
       'yt-guard',
       'yt-autoskip',
       'yt-sponsored',
+      'page-events',
+      'page-off',
     ]);
     const yt = scripts.filter((s) => s.id.startsWith('yt'));
     for (const s of yt) {
@@ -363,6 +386,7 @@ describe('contentScripts', () => {
       'page-security',
       'yt-skip',
       'video-ads',
+      'page-events',
     ]);
     expect(scripts[8]).toMatchObject({ js: ['content/yt-skip.js'] });
     expect(scripts[8]?.matches).toContain('*://*.youtube.com/*');

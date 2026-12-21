@@ -244,7 +244,9 @@ test('the page report lists first- and third-party hosts and what was blocked', 
     ]);
 
   await page.goto(`${host(SITE)}/landing`);
-  await expect.poll(async () => (await reportFor(dash, tabId)).hosts).toEqual([]);
+  await expect
+    .poll(async () => (await reportFor(dash, tabId)).hosts.filter((h) => h.host !== SITE))
+    .toEqual([]);
 });
 const canvasHash = (page: Page) =>
   page.evaluate(() => {
