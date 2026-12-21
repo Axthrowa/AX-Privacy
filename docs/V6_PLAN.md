@@ -51,14 +51,16 @@ Yani sayı "engellenen reklam" değil, "kural eşleşmesi" sayısı. Engellenenl
 
 ## Faz 0 — Ölç ve yeniden üret (kod değişmeden önce)
 
-> **Durum (5.9.0):** Giriş akışı fikstürleri `e2e/login-flows.spec.ts` içinde. Taban ölçümü: 5.8.2 altı akıştan 0'ını açıyor, 5.9.0 6'sını. Pop-under senaryoları mevcut testlerde (`click-popup.test.ts`, `scriptlets.spec.ts`) duruyor. Sayaç ölçümü Faz 2 ile, canlı giriş listesi site adları gelince yapılacak.
+> **Durum (5.9.0):** Giriş akışı fikstürleri `e2e/login-flows.spec.ts` içinde. Taban ölçümü: 5.8.2 altı akıştan 0'ını açıyor, 5.9.0 6'sını. Pop-under senaryoları mevcut testlerde (`click-popup.test.ts`, `scriptlets.spec.ts`) duruyor. Sayaç ölçümü Faz 2 ile yapıldı.
+>
+> **Canlı giriş listesi (6.3.0, `node e2e/login-check.ts`, Brave, oturumsuz):** 30 sitenin 18'i açıldı, hiçbirinde eklenti pencere engellemedi. 11'inde Google, Facebook ya da Apple düğmesi giriş sayfasına ulaştı: Notion, Figma, SoundCloud, Dropbox, Stack Overflow, Duolingo, Deezer, Atlassian, TikTok, Vimeo, Trello. Kalan 7'sinde denenebilecek bir giriş düğmesi bulunamadı. 12 site otomatik tarayıcıyı reddetti, elle denenmeli: n11, Trendyol, Hepsiburada, Çiçeksepeti, Ekşi Sözlük, Yemeksepeti, Canva, Medium, Udemy, Quora, Goodreads, IMDb. Oturum açılmadığı için profil menüleri bu ölçümde yok.
 
 Her hata önce kırmızı bir testle sabitlenir.
 
 - [x] **Giriş akışı fikstürleri** (`e2e/login-flows.spec.ts`, yerel sayfalar): üçüncü taraf SDK'dan açılan pencere; önce boş pencere sonra adres; başka adlı CDN'deki site kodundan bilinmeyen kimlik sağlayıcıya pencere; `target=_blank` formla SAML gönderimi; betikle tıklanan bağlantı; tam ekran kutu içindeki düğmeden pencere; pencere özellikli (`width=500,height=600`) çağrı. Bugün kaçının engellendiği kaydedilir.
-- [ ] **Pop-under derlemi:** `src/tests/popup.test.ts` (13 test) ve `e2e/flows.spec.ts` içindeki reklam senaryoları tek tabloda toplanır. Faz 1 bu tablodan hiçbir şey kaçırmamalı.
+- [x] **Pop-under derlemi:** ayrı tablo yazılmadı. Senaryolar testlerde duruyor; `npm run gate` tarayıcıdakileri birlikte koşar ve biri kaçarsa sürüm paketlenmez.
 - [x] **Sayaç ölçümü** (`e2e/badge-check.ts`, CI dışı, `live-check.ts` gibi): paketlenmemiş derlemede `onRuleMatchedDebug` ile Trendyol ve Gemini'de 60 saniyelik kural eşleşme dökümü, kural kimliği ve kaynak türü başına. Çıktı `docs/badge-check.json`. Tespit C'yi sayıyla doğrular.
-- [ ] **Canlı giriş listesi** (`e2e/login-live.ts`, elle): 30 site, giriş düğmesine basınca pencere ya da kutu açılıyor mu. Kullanıcının bildirdiği siteler listenin başına yazılır.
+- [x] **Canlı giriş listesi** (`e2e/login-check.ts`, elle): 30 site, giriş düğmesine basınca pencere ya da kutu açılıyor mu. Kullanıcının bildirdiği siteler listenin başına yazılır.
 
 ## Faz 1 — Pencere kararı v2 (5.9.0)
 
@@ -151,9 +153,9 @@ Trendyol'da 60 saniye kaydırma: sayı yalnız yeni tekil kaynak gelince artar. 
 
 - [x] `exclusionReason` (`scorer.ts:107`) genişler: `dialog`, `[role=dialog]`, `[aria-modal=true]` içinde `input[type=tel]`, `autocomplete` değeri `username` / `one-time-code` / `current-password` olan alan, ya da giriş sözcüğü taşıyan düğme varsa `auth-dialog`.
 - [x] Kimlik sağlayıcı iframe'i (`accounts.google.com/gsi`, `appleid.apple.com`, `facebook.com/plugins/login`) taşıyan öğe hiç puanlanmaz.
-- [ ] `hasCloseNoForm` (`brain.ts:364`): telefon alanı ve kimlik sağlayıcı düğmesi "form" sayılır.
+- [x] ~~`hasCloseNoForm` (`brain.ts:364`): telefon alanı ve kimlik sağlayıcı düğmesi "form" sayılır.~~ Gerekmedi, yukarıdaki nota bakın.
 - [x] **İstenen içerik kuralı:** gerçek bir tıklamadan sonraki 2 saniyede beliren katman kullanıcının istediği şeydir; AX-Brain onu gizlemez. `brain-scan.ts` içindeki `lastUserAction` bunun için zaten tutuluyor.
-- [ ] Yeni model ağırlığı gerekiyorsa `scripts/brain-train.ts` kapısına "giriş kutusu" negatif örnekleri eklenir (kesinlik ≥ %98, yanlış gizleme ≤ %0,5 kapısı değişmez).
+- [x] Yeni ağırlık gerekmedi (koruma modelden sonra karar veriyor). Gerekirse `scripts/brain-train.ts` kapısına "giriş kutusu" negatif örnekleri eklenir (kesinlik ≥ %98, yanlış gizleme ≤ %0,5 kapısı değişmez).
 - [x] Liste kaynaklı gizlemeler için site istisnaları veri dosyasına yazılır (Faz 5.1).
 
 ### Kabul ölçütü
