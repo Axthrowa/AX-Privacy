@@ -67,6 +67,23 @@ export function playlistTools() {
   };
 }
 
+/**
+ * At an ad break Twitch asks for a "picture-by-picture" stream token and plays the stream in a mini
+ * player above the chat, beside the ad. The main player already gets the stream, so the request is
+ * emptied and Twitch refuses it, as TwitchAdSolutions does: no token, no mini player.
+ */
+export function withoutMiniPlayer(init: RequestInit | undefined): RequestInit | undefined {
+  const body = init?.body;
+  if (
+    typeof body !== 'string' ||
+    !body.includes('PlaybackAccessToken') ||
+    !body.includes('"playerType":"picture-by-picture"')
+  ) {
+    return init;
+  }
+  return { ...init, body: '' };
+}
+
 /** Runs first inside the player's worker. */
 export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void {
   // A silent empty fMP4, so the player keeps its timeline while an ad segment would have played.
