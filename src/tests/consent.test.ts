@@ -24,6 +24,11 @@ describe('autoconsent', () => {
   it('always opts out, never in', () => {
     expect(CONSENT_CONFIG.autoAction).toBe('optOut');
   });
+  it('stops looking for a banner after ten more tries', () => {
+    // Each try runs all 558 rules over the page, every half second while the page changes: busy
+    // pages paid for 20 tries. On 28 sites every banner was found by the fourth.
+    expect(CONSENT_CONFIG.detectRetries).toBe(10);
+  });
 
   it('runs only snippets bundled with the library, never page-supplied names', () => {
     expect(isSnippetId('EVAL_COOKIEBOT_1')).toBe(true);
