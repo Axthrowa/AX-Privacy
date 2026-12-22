@@ -9,7 +9,8 @@ export const CONSENT_CONFIG = {
   enableCosmeticRules: true,
   enableGeneratedRules: true,
   enableHeuristicDetection: false,
-  detectRetries: 20,
+  // The library's 20 searched busy pages for ten seconds; banners came within the first four.
+  detectRetries: 10,
   isMainWorld: false,
   prehideTimeout: 2000,
   visualTest: false,

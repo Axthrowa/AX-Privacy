@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.3
+
+- **Çerez bildirimi araması daha erken durur:** banner bulunamayan sayfada 558 kural yarım saniyede bir, 20 kez daha aranıyordu. Sürekli değişen haber sitelerinde bu, sayfa açıldıktan sonra 10 saniye boyunca sürüyordu. Arama artık 10 denemede duruyor. 30 sitede bulunan bannerlar değişmedi; hepsi ilk 4 denemede bulunuyor. Mynet, Onedio ve Milliyet'te arama süresi %30–45 kısaldı.
+
 ## 6.3.2
 
 - **AX-Brain uzun sayfalarda daha az işlemci harcar:** sayfa taraması, paragraf içindeki her kelimeyi ve bağlantıyı ayrı ayrı inceliyordu. Wikipedia gibi uzun yazılarda bu, sayfanın kendi betiklerinden daha fazla zaman alıyordu. Kendi kutusu olmayan düz metin artık atlanıyor, bağlantı adresleri sayfa başına bir kez çözülüyor. 18 sitede gizleme kararları değişmeden puanlama %27 kısaldı, Wikipedia'da yarıya indi.
