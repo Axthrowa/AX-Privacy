@@ -94,12 +94,17 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
   const TOKEN_QUERY = 'ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9';
   const BACKUP_PLAYERS = ['embed', 'popout', 'autoplay'];
   const MAX_AD_URLS = 300;
+  // A new token plays its own 30 s preroll first, so a backup is taken into use only after it.
+  const PREROLL_MS = 45_000;
+  // Tokens last 20 minutes.
+  const BACKUP_TTL_MS = 10 * 60_000;
 
   interface Stream {
     login: string;
     params: string;
     showingAd: boolean;
-    backups: Map<string, string>;
+    backups: Map<string, { master: string; at: number }>;
+    warming: Set<string>;
   }
   const nativeFetch = self.fetch.bind(self);
   const adUrls = new Set<string>();
@@ -109,9 +114,7 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
   let ivsAd = false;
   const deviceId = crypto.randomUUID().replaceAll('-', '');
 
-  async function backupMaster(stream: Stream, player: string): Promise<string | null> {
-    const cached = stream.backups.get(player);
-    if (cached) return cached;
+  async function fetchMaster(stream: Stream, player: string): Promise<string | null> {
     const gql = await nativeFetch('https://gql.twitch.tv/gql', {
       method: 'POST',
       credentials: 'omit',
@@ -139,10 +142,35 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
     url.searchParams.set('sig', token.signature);
     url.searchParams.set('token', token.value);
     const res = await nativeFetch(url.href);
-    if (!res.ok) return null;
-    const master = await res.text();
-    stream.backups.set(player, master);
+    return res.ok ? res.text() : null;
+  }
+
+  async function backupMaster(stream: Stream, player: string): Promise<string | null> {
+    const cached = stream.backups.get(player);
+    if (cached) return cached.master;
+    const master = await fetchMaster(stream, player);
+    if (master) stream.backups.set(player, { master, at: Date.now() });
     return master;
+  }
+
+  /** Backups asked for when an ad starts are ads themselves; these are ready before one. */
+  function warm(stream: Stream): void {
+    for (const player of BACKUP_PLAYERS) {
+      const cached = stream.backups.get(player);
+      if ((cached && Date.now() - cached.at < BACKUP_TTL_MS) || stream.warming.has(player)) {
+        continue;
+      }
+      stream.warming.add(player);
+      const done = () => stream.warming.delete(player);
+      fetchMaster(stream, player)
+        .then((master) =>
+          setTimeout(() => {
+            if (master) stream.backups.set(player, { master, at: Date.now() });
+            done();
+          }, PREROLL_MS),
+        )
+        .catch(done);
+    }
   }
 
   async function adFree(stream: Stream, variant: Variant): Promise<string | null> {
@@ -152,6 +180,8 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
         const pick = master && tools.closest(tools.variants(master), variant);
         if (!pick) continue;
         const res = await nativeFetch(pick.url);
+        // An expired backup: the next ad asks for a new one.
+        if (!res.ok) stream.backups.delete(player);
         const media = res.ok ? await res.text() : '';
         if (media && !tools.hasAds(media)) return media;
       } catch {
@@ -168,10 +198,10 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
     if (!tools.hasAds(text)) {
       if (stream.showingAd) {
         stream.showingAd = false;
-        stream.backups.clear();
         // The player drifts behind live on a different playlist; the page jumps it back.
         self.postMessage({ nexusTwitch: 'ad-end' });
       }
+      warm(stream);
       return text;
     }
     stream.showingAd = true;
@@ -198,6 +228,7 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
         params: parsed.search,
         showingAd: false,
         backups: new Map(),
+        warming: new Set(),
       };
       for (const variant of tools.variants(master)) streams.set(variant.url, { stream, variant });
       return res;
