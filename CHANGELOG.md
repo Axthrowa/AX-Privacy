@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.7
+
+- **Twitch'te kanalı açınca ekran kararmaz:** AX reklam sırasında reklamsız bir yedek yayın istiyordu, ama isteğe bir cihaz kimliği ekliyordu. Twitch cihaz kimliği olan isteklere sık sık kendi açılış reklamını veriyor; bazı kanallarda bütün yedekler reklamlı geliyor, AX de reklam yerine boş görüntü koyuyordu. Kimlik artık gönderilmiyor. 20 kanalda kimliksiz istenen 72 yedeğin hiçbiri reklamlı gelmedi.
+
 ## 6.3.6
 
 - **Kick'te reklam arasında ekran kararmaz:** Kick'in oynatıcısı reklam eklenebilen bir yayın anahtarı istiyor. Aynı yayının reklamsız bir anahtarı ("aws:ads-opt-out") Kick'in kanal bilgisinde de var. AX artık oynatıcıya bu reklamsız anahtarı veriyor, yani yayına hiç reklam eklenmiyor. Eskiden reklam parçaları boş görüntüyle değiştiriliyor, ekran reklam boyunca kararıyordu. Bu yöntem yedek olarak duruyor. Kayıtlı yayınlar (VOD) bu değişikliğin dışında.

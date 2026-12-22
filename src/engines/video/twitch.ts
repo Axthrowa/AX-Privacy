@@ -124,13 +124,13 @@ export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void 
   // Other Amazon IVS sites (Kick): no ad-free backup to ask for, so ad segments become blank.
   const IVS_PLAYLIST = /^https:\/\/[^/]+\.live-video\.net\/(?:v1\/playlist\/|api\/video\/)/;
   let ivsAd = false;
-  const deviceId = crypto.randomUUID().replaceAll('-', '');
 
   async function fetchMaster(stream: Stream, player: string): Promise<string | null> {
     const gql = await nativeFetch('https://gql.twitch.tv/gql', {
       method: 'POST',
       credentials: 'omit',
-      headers: { 'Client-ID': CLIENT_ID, 'X-Device-Id': deviceId },
+      // No X-Device-Id: with one, Twitch often starts the backup with its own preroll.
+      headers: { 'Client-ID': CLIENT_ID },
       body: JSON.stringify({
         operationName: 'PlaybackAccessToken',
         variables: {
