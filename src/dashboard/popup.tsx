@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { L, LOCALE } from '../shared/i18n.ts';
 import { send } from '../shared/messages.ts';
 import { currentProfile } from '../shared/privacy-profiles.ts';
-import { defaultProfile } from '../storage/settings.ts';
+import { defaultProfile, loadSettings, popupState } from '../storage/settings.ts';
 import type { RiskLevel } from '../engines/security/heuristics.ts';
 import { hidingRulesFor, problemReport } from '../shared/picked.ts';
 import type { ListsView, PopupState, Settings, TabReport } from '../shared/types.ts';
@@ -565,9 +565,11 @@ function Popup() {
   useEffect(() => {
     void (async () => {
       const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-      const s = await send('popup/state', { url: active?.url ?? '' });
+      // Read from storage, not the worker: until the first answer the window is a blank 25 px box,
+      // and the worker may be waking up or busy.
+      const loaded = await loadSettings();
+      const s = popupState(loaded, active?.url ?? '');
       setTab(active ?? null);
-      const loaded = await send('settings/get', {});
       applyLook(loaded);
       setSettings(loaded);
       setState({ ...s, isBrave: await detectBrave(s.isBrave) });

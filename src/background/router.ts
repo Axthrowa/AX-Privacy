@@ -21,7 +21,6 @@ import type {
   CustomRulesResult,
   ExtendedRule,
   ListsView,
-  PopupState,
   Segment,
   Settings,
   SettingsExport,
@@ -31,7 +30,7 @@ import type {
 } from '../shared/types.ts';
 import { siteKey } from '../shared/url.ts';
 import { rootDomain } from '../engines/brain/root-domain.ts';
-import { isValidListUrl } from '../storage/settings.ts';
+import { isValidListUrl, popupState } from '../storage/settings.ts';
 
 export const MAX_USER_LISTS = 20;
 
@@ -171,16 +170,8 @@ export function createRouter(deps: RouterDeps) {
     switch (msg.type) {
       case 'settings/get':
         return deps.load();
-      case 'popup/state': {
-        const s = await deps.load();
-        const site = siteKey(msg.url);
-        return {
-          enabled: s.enabled,
-          site,
-          paused: site !== null && s.pausedSites.includes(site),
-          isBrave: s.isBrave,
-        } satisfies PopupState;
-      }
+      case 'popup/state':
+        return popupState(await deps.load(), msg.url);
       case 'global/set':
         return update((s) => ({ ...s, enabled: msg.enabled }), 'control');
       case 'site/setPaused':
