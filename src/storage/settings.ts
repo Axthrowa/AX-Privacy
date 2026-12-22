@@ -3,6 +3,7 @@ import type { PopupMode } from '../engines/popup/click.ts';
 import { matrixLine, parseMatrix } from '../engines/core/matrix.ts';
 import { isFingerprintLevel, isPopupMode, isTheme } from '../shared/messages.ts';
 import type {
+  PopupState,
   PrivacySettings,
   Settings,
   SettingsExport,
@@ -11,6 +12,7 @@ import type {
   VideoSettings,
 } from '../shared/types.ts';
 import { isValidSite, siteList } from '../shared/site.ts';
+import { siteKey } from '../shared/url.ts';
 import { DEFAULT_UI, normalizeUi } from '../shared/ui.ts';
 import { isDefaultLevel, LEVEL_LAYERS } from '../shared/site-level.ts';
 import { channelList, DEFAULT_SPONSOR_MODES, sponsorModes } from '../shared/sponsor.ts';
@@ -298,6 +300,17 @@ export function importSettings(raw: unknown, current: Settings): Settings | null
 export async function loadSettings(): Promise<Settings> {
   const stored = await chrome.storage.local.get(KEY);
   return normalizeSettings(stored[KEY]);
+}
+
+/** What the toolbar popup shows first, for the page at `url`. */
+export function popupState(s: Settings, url: string): PopupState {
+  const site = siteKey(url);
+  return {
+    enabled: s.enabled,
+    site,
+    paused: site !== null && s.pausedSites.includes(site),
+    isBrave: s.isBrave,
+  };
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

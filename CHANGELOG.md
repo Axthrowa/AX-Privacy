@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.8
+
+- **Simgeye tıklayınca pencere hemen açılır:** açılır pencere içini çizmeden önce ayarları arka plandan bekliyordu. Arka plan uykudan uyanırken ya da başka bir işle meşgulken pencere 25 piksellik boş bir kare olarak kalıyor, açılmamış gibi görünüyordu. Ayarlar artık doğrudan tarayıcının deposundan okunuyor. Arka plan 2 saniye meşgulken pencere eskiden 2 saniyede, şimdi 0,08 saniyede doluyor.
+
 ## 6.3.7
 
 - **Twitch'te kanalı açınca ekran kararmaz:** AX reklam sırasında reklamsız bir yedek yayın istiyordu, ama isteğe bir cihaz kimliği ekliyordu. Twitch cihaz kimliği olan isteklere sık sık kendi açılış reklamını veriyor; bazı kanallarda bütün yedekler reklamlı geliyor, AX de reklam yerine boş görüntü koyuyordu. Kimlik artık gönderilmiyor. 20 kanalda kimliksiz istenen 72 yedeğin hiçbiri reklamlı gelmedi.
