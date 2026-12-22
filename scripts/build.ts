@@ -11,9 +11,11 @@ import {
   POPUP_MODE_FILES,
   popupModeFile,
   fpSeedFile,
+  TW_AD_HIDE_CSS,
   YT_SPONSORED_CSS,
   YT_SPONSORED_HIDE_CSS,
 } from '../src/engines/core/control.ts';
+import { TWITCH_AD_HIDE_CSS } from '../src/engines/video/ad-state.ts';
 import { sponsoredCss } from '../src/engines/video/youtube.ts';
 import { toFirefoxManifest } from './manifest.ts';
 
@@ -89,6 +91,7 @@ await writeFile(
 // Sponsored-card stylesheets come from the YouTube data file, so a renamed element is a data edit.
 await writeFile(resolve(chromeOut, YT_SPONSORED_CSS), sponsoredCss('mark'));
 await writeFile(resolve(chromeOut, YT_SPONSORED_HIDE_CSS), sponsoredCss('hide'));
+await writeFile(resolve(chromeOut, TW_AD_HIDE_CSS), TWITCH_AD_HIDE_CSS);
 
 // One digit each; the worker registers a random ordered pick per browser session (see control.ts).
 await mkdir(resolve(chromeOut, 'content/fp-seed'), { recursive: true });

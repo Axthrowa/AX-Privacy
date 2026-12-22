@@ -3,6 +3,7 @@ import {
   AD_SPEED,
   AdMuter,
   AdSpeeder,
+  TWITCH_AD_HIDE_CSS,
   TWITCH_AD_SELECTOR,
   YOUTUBE_AD_SELECTOR,
   adSelectorFor,
@@ -70,5 +71,18 @@ describe('AdMuter', () => {
     expect(b.muted).toBe(true);
     m.update(false, [a, b]);
     expect([a.muted, b.muted]).toEqual([false, false]);
+  });
+});
+
+describe('Twitch ad banner stylesheet', () => {
+  it('hides the banner box with its text, the countdown and the progress bar', () => {
+    for (const sel of [
+      'div:has(> [data-a-target="video-ad-label"])',
+      '[data-a-target="video-ad-countdown"]',
+      '[data-a-target="ad-countdown-progress-bar"]',
+    ]) {
+      expect(TWITCH_AD_HIDE_CSS).toContain(sel);
+    }
+    expect(TWITCH_AD_HIDE_CSS).toContain('display: none !important');
   });
 });

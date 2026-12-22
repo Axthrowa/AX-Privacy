@@ -7,6 +7,17 @@ export const TWITCH_AD_SELECTOR = [
   'button[aria-label="Learn more about this ad"]',
 ].join(', ');
 
+/**
+ * Twitch draws its ad banner ("stick around to support the stream"), countdown and progress bar
+ * whenever it believes an ad plays, also while AX plays the stream in its place. The banner's box
+ * is its parent, so it goes with the text. Hidden only: the muter still finds the label.
+ */
+export const TWITCH_AD_HIDE_CSS = `/* AX Privacy: hides Twitch's ad banner and countdown. */
+div:has(> [data-a-target="video-ad-label"]),
+${TWITCH_AD_SELECTOR},
+[data-a-target="ad-countdown-progress-bar"] { display: none !important; }
+`;
+
 /** Sites the ad-time muting runs on (with subdomains). */
 export const AD_MUTE_SITES = ['youtube.com', 'youtube-nocookie.com', 'twitch.tv'] as const;
 

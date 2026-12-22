@@ -5,6 +5,7 @@ Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddeleri
 ## 6.3.4
 
 - **Twitch'te reklam arasında küçük pencere çıkmaz:** Twitch reklam arasında yayını sohbetin üstünde küçük bir pencerede de oynatıyordu. AX ana oynatıcıya reklamsız yayını verdiği için bu pencere gereksizdi. AX artık bu pencerenin yayın isteğini boşaltıyor, Twitch de pencereyi açmıyor. Ana yayın etkilenmez.
+- **Twitch'te reklam yazısı çıkmaz:** yayın sürerken de Twitch'in "Bu reklam arasından sonra … yayını başlayacak" yazısı, geri sayımı ve ilerleme çubuğu görünüyordu. Bunlar artık gizleniyor.
 
 ## 6.3.3
 
