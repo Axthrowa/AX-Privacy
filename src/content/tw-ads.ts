@@ -1,4 +1,9 @@
-import { playlistTools, twitchWorkerHook, withoutMiniPlayer } from '../engines/video/twitch.ts';
+import {
+  kickAdFreePlayback,
+  playlistTools,
+  twitchWorkerHook,
+  withoutMiniPlayer,
+} from '../engines/video/twitch.ts';
 
 // MAIN world on Twitch and Kick. The Amazon IVS player downloads its playlists in a worker (from a
 // blob on Twitch, from its own script file on Kick), so this puts the playlist filter in front of
@@ -23,6 +28,34 @@ if (location.hostname === 'twitch.tv' || location.hostname.endsWith('.twitch.tv'
   const nativeFetch = window.fetch;
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
     return nativeFetch.call(this, input, withoutMiniPlayer(init));
+  };
+}
+
+const KICK_PLAYBACK = /^https:\/\/web\.kick\.com\/api\/v1\/stream\/[^/?#]+\/playback(?:[?#]|$)/;
+
+if (location.hostname === 'kick.com' || location.hostname.endsWith('.kick.com')) {
+  const nativeFetch = window.fetch;
+  window.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+    const res = await nativeFetch.call(this, input, init);
+    const url = input instanceof Request ? input.url : String(input);
+    if (!res.ok || !KICK_PLAYBACK.test(url)) return res;
+    try {
+      // shortcut: the channel is the first part of the page address; other page shapes keep their ads.
+      const slug = location.pathname.split('/')[1];
+      const channel = (await (await nativeFetch(`/api/v2/channels/${slug}`)).json()) as {
+        playback_url?: string;
+      };
+      const playback: unknown = await res.clone().json();
+      const body = kickAdFreePlayback(playback, channel.playback_url);
+      if (body === playback) return res;
+      return new Response(JSON.stringify(body), {
+        status: res.status,
+        statusText: res.statusText,
+        headers: res.headers,
+      });
+    } catch {
+      return res;
+    }
   };
 }
 
