@@ -59,11 +59,13 @@ describe('Twitch worker hook', () => {
 
   function hooked(routes: Record<string, string>) {
     const calls: string[] = [];
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const tokenHeaders: HeadersInit[] = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push(url);
       if (url.startsWith('data:')) return new Response('blank');
       if (url.includes('gql.twitch.tv')) {
+        tokenHeaders.push(init?.headers ?? {});
         return new Response(
           JSON.stringify({ data: { streamPlaybackAccessToken: { signature: 's', value: 'v' } } }),
         );
@@ -74,7 +76,7 @@ describe('Twitch worker hook', () => {
     vi.stubGlobal('self', globalThis);
     vi.stubGlobal('postMessage', vi.fn());
     twitchWorkerHook(tools);
-    return { calls, fetch: globalThis.fetch };
+    return { calls, tokenHeaders, fetch: globalThis.fetch };
   }
 
   it('serves the ad-free backup playlist during an ad, without credentials', async () => {
@@ -89,6 +91,21 @@ describe('Twitch worker hook', () => {
     expect(media).toBe(CLEAN_MEDIA);
     expect(calls.some((u) => u.includes('gql.twitch.tv'))).toBe(true);
     expect(calls.some((u) => u.includes('sig=s') && u.includes('somebody.m3u8'))).toBe(true);
+  });
+
+  it('asks for backups without a device id, which makes Twitch put a preroll in front', async () => {
+    const { tokenHeaders, fetch: f } = hooked({
+      'sig=': MASTER.replaceAll('cdn.example', 'backup.example'),
+      '/channel/hls/': MASTER,
+      'backup.example/1080.m3u8': CLEAN_MEDIA,
+      'cdn.example/1080.m3u8': AD_MEDIA,
+    });
+    await f('https://usher.ttvnw.net/api/channel/hls/somebody.m3u8?a=1');
+    await f('https://cdn.example/1080.m3u8');
+    expect(tokenHeaders.length).toBeGreaterThan(0);
+    for (const headers of tokenHeaders) {
+      expect(new Headers(headers).has('X-Device-Id')).toBe(false);
+    }
   });
 
   it('falls back to swapping ad segments when no player type is ad-free', async () => {
