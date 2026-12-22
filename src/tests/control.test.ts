@@ -619,6 +619,8 @@ describe('contentScripts', () => {
     expect(tw).toMatchObject({
       world: 'MAIN',
       matches: ['*://twitch.tv/*', '*://*.twitch.tv/*', '*://kick.com/*', '*://*.kick.com/*'],
+      // Twitch's ad banner and countdown, shown even while the stream plays in place of the ad.
+      css: ['content/tw-ad-hide.css'],
     });
   });
   it('excludes only the matching module from content scripts', () => {

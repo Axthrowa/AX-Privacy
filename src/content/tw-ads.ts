@@ -1,4 +1,4 @@
-import { playlistTools, twitchWorkerHook } from '../engines/video/twitch.ts';
+import { playlistTools, twitchWorkerHook, withoutMiniPlayer } from '../engines/video/twitch.ts';
 
 // MAIN world on Twitch and Kick. The Amazon IVS player downloads its playlists in a worker (from a
 // blob on Twitch, from its own script file on Kick), so this puts the playlist filter in front of
@@ -17,6 +17,13 @@ function jumpToLive(): void {
   const video = document.querySelector('video');
   const end = video?.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0;
   if (video && end > video.currentTime + 1) video.currentTime = end - 0.5;
+}
+
+if (location.hostname === 'twitch.tv' || location.hostname.endsWith('.twitch.tv')) {
+  const nativeFetch = window.fetch;
+  window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
+    return nativeFetch.call(this, input, withoutMiniPlayer(init));
+  };
 }
 
 const NativeWorker = window.Worker;

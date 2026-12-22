@@ -169,6 +169,8 @@ export const GENERIC_TOKENS_JS = 'content/generic-tokens.js';
 /** Stylesheets written by `scripts/build.ts` from the YouTube data file; CSS-only content scripts. */
 export const YT_SPONSORED_CSS = 'content/yt-sponsored.css';
 export const YT_SPONSORED_HIDE_CSS = 'content/yt-sponsored-hide.css';
+/** Written by `scripts/build.ts` from `TWITCH_AD_HIDE_CSS`. */
+export const TW_AD_HIDE_CSS = 'content/tw-ad-hide.css';
 /** autoconsent's compact CMP rules as a string in `self.__axConsentRules`; `scripts/build.ts`. */
 export const CONSENT_RULES_JS = 'content/consent-rules.js';
 /** Payment, bank, captcha and sign-in pages break when touched; never inject there. */
@@ -728,7 +730,7 @@ export function contentScripts(
   }
   if (s.video.twitchAds) {
     const ivs = [...TWITCH_SITES, ...IVS_SITES].flatMap(sitePatterns);
-    scripts.push(script('tw-ads', 'MAIN', ivs, 'video'));
+    scripts.push({ ...script('tw-ads', 'MAIN', ivs, 'video'), css: [TW_AD_HIDE_CSS] });
   }
   if (s.video.sponsorSkip) scripts.push(script('yt-skip', 'ISOLATED', youtube, 'video'));
   if (s.video.adMute || s.video.adSpeedUp) {

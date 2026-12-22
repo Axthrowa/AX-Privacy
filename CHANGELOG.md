@@ -2,6 +2,11 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.4
+
+- **Twitch'te reklam arasında küçük pencere çıkmaz:** Twitch reklam arasında yayını sohbetin üstünde küçük bir pencerede de oynatıyordu. AX ana oynatıcıya reklamsız yayını verdiği için bu pencere gereksizdi. AX artık bu pencerenin yayın isteğini boşaltıyor, Twitch de pencereyi açmıyor. Ana yayın etkilenmez.
+- **Twitch'te reklam yazısı çıkmaz:** yayın sürerken de Twitch'in "Bu reklam arasından sonra … yayını başlayacak" yazısı, geri sayımı ve ilerleme çubuğu görünüyordu. Bunlar artık gizleniyor.
+
 ## 6.3.3
 
 - **Çerez bildirimi araması daha erken durur:** banner bulunamayan sayfada 558 kural yarım saniyede bir, 20 kez daha aranıyordu. Sürekli değişen haber sitelerinde bu, sayfa açıldıktan sonra 10 saniye boyunca sürüyordu. Arama artık 10 denemede duruyor. 30 sitede bulunan bannerlar değişmedi; hepsi ilk 4 denemede bulunuyor. Mynet, Onedio ve Milliyet'te arama süresi %30–45 kısaldı.

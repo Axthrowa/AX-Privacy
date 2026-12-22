@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { playlistTools, twitchWorkerHook } from '../engines/video/twitch.ts';
+import { playlistTools, twitchWorkerHook, withoutMiniPlayer } from '../engines/video/twitch.ts';
 
 const tools = playlistTools();
 
@@ -121,5 +121,26 @@ describe('Twitch worker hook', () => {
     await f('https://usher.ttvnw.net/api/channel/hls/somebody.m3u8');
     expect(await (await f('https://cdn.example/360.m3u8')).text()).toBe(CLEAN_MEDIA);
     expect(await (await f('https://other.example/x')).text()).toBe('x');
+  });
+});
+
+describe('Twitch mini player', () => {
+  const token = (playerType: string) =>
+    JSON.stringify({
+      operationName: 'PlaybackAccessToken',
+      variables: { isLive: true, login: 'someone', playerType, platform: 'web' },
+    });
+
+  it('empties the token request for the mini player Twitch opens above the chat at an ad', () => {
+    const init = { method: 'POST', body: token('picture-by-picture') };
+    expect(withoutMiniPlayer(init)).toEqual({ method: 'POST', body: '' });
+  });
+
+  it('leaves the main player and other requests as they are', () => {
+    const site = { method: 'POST', body: token('site') };
+    expect(withoutMiniPlayer(site)).toBe(site);
+    expect(withoutMiniPlayer(undefined)).toBeUndefined();
+    const other = { method: 'POST', body: '{"operationName":"ChatList","picture-by-picture":1}' };
+    expect(withoutMiniPlayer(other)).toBe(other);
   });
 });
