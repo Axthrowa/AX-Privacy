@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.6
+
+- **Kick'te reklam arasında ekran kararmaz:** Kick'in oynatıcısı reklam eklenebilen bir yayın anahtarı istiyor. Aynı yayının reklamsız bir anahtarı ("aws:ads-opt-out") Kick'in kanal bilgisinde de var. AX artık oynatıcıya bu reklamsız anahtarı veriyor, yani yayına hiç reklam eklenmiyor. Eskiden reklam parçaları boş görüntüyle değiştiriliyor, ekran reklam boyunca kararıyordu. Bu yöntem yedek olarak duruyor. Kayıtlı yayınlar (VOD) bu değişikliğin dışında.
+
 ## 6.3.5
 
 - **Twitch'te reklam arasında ekran daha az kararır:** AX reklam başlayınca reklamsız yedek yayını o an istiyordu. Twitch her yeni isteğe önce 30 saniyelik kendi reklamını veriyor, bu yüzden yedek de reklamlı geliyor, AX de boş görüntü koyuyordu. Yedekler artık yayın açılınca alınıyor ve reklamlar arasında saklanıyor; reklam geldiğinde yedeğin kendi reklamı çoktan bitmiş oluyor. Sayfayı açınca gelen ilk reklamda yayın henüz yok; o sırada ekran yine kararabilir.

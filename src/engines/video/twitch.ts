@@ -84,6 +84,18 @@ export function withoutMiniPlayer(init: RequestInit | undefined): RequestInit | 
   return { ...init, body: '' };
 }
 
+/**
+ * Kick's player gets its live playlist from web.kick.com with a token that lets ads in. The channel
+ * API hands out the same playlist with an "aws:ads-opt-out" token, which Amazon IVS plays without
+ * ads, so the player is given that one.
+ */
+export function kickAdFreePlayback(playback: unknown, adFree: string | undefined): unknown {
+  const urls = (playback as { playback_url?: { live?: unknown } } | null)?.playback_url;
+  if (typeof urls?.live !== 'string' || !adFree) return playback;
+  if (adFree.split('?')[0] !== urls.live.split('?')[0]) return playback;
+  return { ...(playback as object), playback_url: { ...urls, live: adFree } };
+}
+
 /** Runs first inside the player's worker. */
 export function twitchWorkerHook(tools: ReturnType<typeof playlistTools>): void {
   // A silent empty fMP4, so the player keeps its timeline while an ad segment would have played.

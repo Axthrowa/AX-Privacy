@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { playlistTools, twitchWorkerHook, withoutMiniPlayer } from '../engines/video/twitch.ts';
+import {
+  kickAdFreePlayback,
+  playlistTools,
+  twitchWorkerHook,
+  withoutMiniPlayer,
+} from '../engines/video/twitch.ts';
 
 const tools = playlistTools();
 
@@ -188,5 +193,27 @@ describe('Twitch mini player', () => {
     expect(withoutMiniPlayer(undefined)).toBeUndefined();
     const other = { method: 'POST', body: '{"operationName":"ChatList","picture-by-picture":1}' };
     expect(withoutMiniPlayer(other)).toBe(other);
+  });
+});
+
+describe('Kick ad-free playlist', () => {
+  const playlist =
+    'https://x.us-west-2.playback.live-video.net/api/video/v1/us-west-2.1.channel.Ab.m3u8';
+  const playback = {
+    playback_url: { live: `${playlist}?token=ads`, vod: 'https://web.kick.com/v' },
+  };
+
+  it("plays the channel's ad-free playlist instead of the one ads are stitched into", () => {
+    expect(kickAdFreePlayback(playback, `${playlist}?token=opt-out`)).toEqual({
+      playback_url: { live: `${playlist}?token=opt-out`, vod: 'https://web.kick.com/v' },
+    });
+  });
+
+  it('keeps the playlist when the other one belongs to another channel or is missing', () => {
+    const other =
+      'https://x.us-west-2.playback.live-video.net/api/video/v1/us-west-2.1.channel.Cd.m3u8';
+    expect(kickAdFreePlayback(playback, `${other}?token=opt-out`)).toBe(playback);
+    expect(kickAdFreePlayback(playback, undefined)).toBe(playback);
+    expect(kickAdFreePlayback({ error: 1 }, `${playlist}?token=opt-out`)).toEqual({ error: 1 });
   });
 });
