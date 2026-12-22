@@ -112,6 +112,52 @@ describe('Twitch worker hook', () => {
     ).toBe(false);
   });
 
+  it('gets backup playlists before an ad and keeps them for the next ones', async () => {
+    // Every new stream token starts with its own 30 s preroll: a backup asked for when the ad
+    // starts is an ad too, and the picture went black. One asked for early has played it out.
+    vi.useFakeTimers();
+    try {
+      const routes: Record<string, string> = {
+        'sig=': MASTER.replaceAll('cdn.example', 'backup.example'),
+        '/channel/hls/': MASTER,
+        'backup.example/1080.m3u8': CLEAN_MEDIA,
+        'cdn.example/1080.m3u8': CLEAN_MEDIA,
+      };
+      const { calls, fetch: f } = hooked(routes);
+      const tokens = () => calls.filter((u) => u.includes('gql.twitch.tv')).length;
+      await f('https://usher.ttvnw.net/api/channel/hls/somebody.m3u8');
+      await f('https://cdn.example/1080.m3u8');
+      await vi.advanceTimersByTimeAsync(60_000);
+      const early = tokens();
+      expect(early).toBeGreaterThan(0);
+      for (let ad = 0; ad < 2; ad++) {
+        routes['cdn.example/1080.m3u8'] = AD_MEDIA;
+        expect(await (await f('https://cdn.example/1080.m3u8')).text()).toBe(CLEAN_MEDIA);
+        routes['cdn.example/1080.m3u8'] = CLEAN_MEDIA;
+        await f('https://cdn.example/1080.m3u8');
+      }
+      expect(tokens()).toBe(early);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks again for a backup whose playlist has gone away', async () => {
+    const routes: Record<string, string> = {
+      'sig=': MASTER.replaceAll('cdn.example', 'backup.example'),
+      '/channel/hls/': MASTER,
+      'cdn.example/1080.m3u8': AD_MEDIA,
+    };
+    const { calls, fetch: f } = hooked(routes);
+    const tokens = () => calls.filter((u) => u.includes('gql.twitch.tv')).length;
+    await f('https://usher.ttvnw.net/api/channel/hls/somebody.m3u8');
+    await f('https://cdn.example/1080.m3u8');
+    const first = tokens();
+    routes['backup.example/1080.m3u8'] = CLEAN_MEDIA;
+    expect(await (await f('https://cdn.example/1080.m3u8')).text()).toBe(CLEAN_MEDIA);
+    expect(tokens()).toBeGreaterThan(first);
+  });
+
   it('leaves playlists without ads and unrelated requests untouched', async () => {
     const { fetch: f } = hooked({
       '/channel/hls/': MASTER,

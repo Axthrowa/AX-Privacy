@@ -2,6 +2,10 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.3.5
+
+- **Twitch'te reklam arasında ekran daha az kararır:** AX reklam başlayınca reklamsız yedek yayını o an istiyordu. Twitch her yeni isteğe önce 30 saniyelik kendi reklamını veriyor, bu yüzden yedek de reklamlı geliyor, AX de boş görüntü koyuyordu. Yedekler artık yayın açılınca alınıyor ve reklamlar arasında saklanıyor; reklam geldiğinde yedeğin kendi reklamı çoktan bitmiş oluyor. Sayfayı açınca gelen ilk reklamda yayın henüz yok; o sırada ekran yine kararabilir.
+
 ## 6.3.4
 
 - **Twitch'te reklam arasında küçük pencere çıkmaz:** Twitch reklam arasında yayını sohbetin üstünde küçük bir pencerede de oynatıyordu. AX ana oynatıcıya reklamsız yayını verdiği için bu pencere gereksizdi. AX artık bu pencerenin yayın isteğini boşaltıyor, Twitch de pencereyi açmıyor. Ana yayın etkilenmez.
