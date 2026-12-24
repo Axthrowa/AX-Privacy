@@ -67,8 +67,8 @@ export function Privacy({
       </div>
       <p className="note">
         {L(
-          'Dengeli: siteleri bozma ihtimali düşük olan her şey açık; üçüncü taraf çerezleri açık kalır. Sıkı: buna ek olarak üçüncü taraf çerezleri engellenir ve parmak izi koruması Sıkı olur; bazı gömülü giriş ve ödeme pencereleri bozulabilir. Paranoyak: Sıkı + başka sitelerden gelen betikler engellenir, izin verdiğiniz siteler hariç; çoğu site bir izin ister. Aşağıdan tek tek değiştirirseniz profil Özel olur. Dil ve saat dilimi ile ayrıntılı raporlar profillerden etkilenmez.',
-          'Balanced: everything unlikely to break sites is on; third-party cookies stay allowed. Strict: also blocks third-party cookies and sets fingerprint protection to Strict; some embedded sign-in and payment windows may break. Paranoid: Strict + scripts from other sites are blocked except on sites you allow; most sites will need that. Changing anything below one by one makes the profile Custom. Language and time zone, and detailed reports, are not part of the profiles.',
+          'Dengeli: siteleri bozma ihtimali düşük olan her şey açık, üçüncü taraf çerezlerinin engeli de. Sıkı: buna ek olarak parmak izi koruması Sıkı olur ve gömülü içerikler tıklayınca yüklenir; bazı siteler bozulabilir. Paranoyak: Sıkı + başka sitelerden gelen betikler engellenir, izin verdiğiniz siteler hariç; çoğu site bir izin ister. Aşağıdan tek tek değiştirirseniz profil Özel olur. Dil ve saat dilimi ile ayrıntılı raporlar profillerden etkilenmez.',
+          'Balanced: everything unlikely to break sites is on, third-party cookie blocking included. Strict: also sets fingerprint protection to Strict and loads embeds on click; some sites may break. Paranoid: Strict + scripts from other sites are blocked except on sites you allow; most sites will need that. Changing anything below one by one makes the profile Custom. Language and time zone, and detailed reports, are not part of the profiles.',
         )}
       </p>
 
@@ -79,8 +79,8 @@ export function Privacy({
       />
       <p className="note">
         {L(
-          'Başka sitelere giden isteklerden Cookie ve Set-Cookie başlıkları silinir. Gömülü giriş pencereleri, yorum eklentileri ve bazı ödeme sayfaları bozulabilir; o sitede korumayı duraklatın.',
-          'Cookie and Set-Cookie headers are removed from requests to other sites. Embedded sign-in windows, comment widgets and some payment pages may break; pause protection on that site.',
+          'Sayfanın başka sitelere gönderdiği isteklerden (izleme pikselleri, betikler) Cookie ve Set-Cookie başlıkları silinir. Gömülü pencereler (giriş, 3D Secure, yorumlar) ile giriş, ödeme, banka ve doğrulama (captcha) siteleri çerezlerini korur. Bir site bozulursa o sitede gizlilik korumasını kapatın.',
+          'Cookie and Set-Cookie headers are removed from the requests a page sends to other sites (tracking pixels, scripts). Embedded frames (sign-in, 3-D Secure, comments) and sign-in, payment, bank and captcha sites keep their cookies. If a site breaks, turn privacy protection off on that site.',
         )}
       </p>
 

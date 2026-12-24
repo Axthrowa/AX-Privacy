@@ -1,7 +1,8 @@
 import { similarSelector, uniqueSelector } from '../engines/adblock/picker-selector.ts';
 import { L } from '../shared/i18n.ts';
 import { send } from '../shared/send.ts';
-import { extractFeatures } from '../engines/brain/brain.ts';
+import { AD_SOURCE_SELECTOR, adSources, extractFeatures } from '../engines/brain/brain.ts';
+import { bannerLinksOf, type Pick } from '../engines/brain/picked.ts';
 import { rootDomain } from '../engines/brain/root-domain.ts';
 
 // Injected into the top frame only when the user asks, from the popup. Nothing here runs otherwise.
@@ -347,20 +348,42 @@ function zap(): void {
 zapButton.addEventListener('click', (e) => {
   if (e.isTrusted) zap();
 });
+/** Where the picked ad leads and who served it, for AX-Brain to hide on other sites. */
+function pickOf(el: Element): Pick {
+  const root = rootDomain(location.hostname);
+  const srcs = (nodes: Element[]) => nodes.map((n) => (n as HTMLImageElement).src);
+  const own = [
+    ...(el.matches(AD_SOURCE_SELECTOR) ? [el] : []),
+    ...el.querySelectorAll(AD_SOURCE_SELECTOR),
+  ];
+  // The site's own picture servers show elsewhere on the page too; those never count as ad servers.
+  const shown = [...document.querySelectorAll(AD_SOURCE_SELECTOR)].filter(
+    (n) => !el.contains(n) && n.getClientRects().length > 0,
+  );
+  return {
+    links: bannerLinksOf(el).map((a) => a.href),
+    sources: adSources(srcs(own.slice(0, 40)), root),
+    shown: adSources(srcs(shown.slice(0, 400)), root, 20),
+    textLength: ((el as HTMLElement).innerText ?? '').trim().length,
+  };
+}
+
 function save(): void {
   if (!picked) return;
   const s = selector();
   saveButton.disabled = true;
   let features: number[] | undefined;
+  let pick: Pick | undefined;
   try {
     features = extractFeatures(picked, {
       currentHost: location.hostname,
       currentRoot: rootDomain(location.hostname),
     });
+    pick = pickOf(picked);
   } catch {
     // Learning is a bonus; the rule is still saved without it.
   }
-  send('picker/add', { selector: s, features })
+  send('picker/add', { selector: s, features, pick })
     .then(() => {
       for (const match of (picked?.ownerDocument ?? document).querySelectorAll(s)) {
         (match as HTMLElement).style?.setProperty('display', 'none', 'important');

@@ -223,6 +223,9 @@ export function controlRules(
   }
   if (s.enabled && s.privacy.blockThirdPartyCookies) {
     const skipCookies = sitesOff(s, 'privacy');
+    // Embedded frames (3-D Secure, sign-in, comments) keep the session their page sets; inside a
+    // frame its own requests count as first-party anyway. Sign-in, payment, bank and captcha hosts
+    // keep their cookies everywhere.
     rules.push({
       id: RULE_THIRD_PARTY_COOKIES,
       priority: COOKIE_RULE_PRIORITY,
@@ -240,7 +243,8 @@ export function controlRules(
       },
       condition: {
         domainType: 'thirdParty' as chrome.declarativeNetRequest.DomainType,
-        excludedResourceTypes: [MAIN_FRAME],
+        excludedResourceTypes: [MAIN_FRAME, SUB_FRAME],
+        excludedRequestDomains: [...PROTECTED_HOSTS],
         ...(skipCookies.length > 0 && { excludedInitiatorDomains: skipCookies }),
       },
     });

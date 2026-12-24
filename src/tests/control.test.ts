@@ -36,6 +36,7 @@ import {
   siteProfile,
 } from '../engines/core/control.ts';
 import { PRIORITY } from '../engines/adblock/network.ts';
+import { PROTECTED_HOSTS } from '../engines/core/protected-hosts.ts';
 import { DEFAULT_SETTINGS, DEFAULT_SITE_PROFILE, mergedProfile } from '../storage/settings.ts';
 import { PROCEED_PRIORITY } from '../background/security.ts';
 
@@ -67,6 +68,7 @@ const on = {
     gpc: false,
     cleanLinks: false,
     cdnCookies: false,
+    blockThirdPartyCookies: false,
     cookieAutoReject: false,
     limitClientHints: false,
     fingerprint: 'off' as const,
@@ -116,7 +118,7 @@ describe('controlRules', () => {
       },
     ]);
   });
-  it('strips third-party cookies on request, below pausing but above filter exceptions', () => {
+  it('strips third-party cookies except in frames and on sign-in hosts, below pausing', () => {
     const privacy = { ...on.privacy, blockThirdPartyCookies: true };
     expect(otherRules({ ...on, privacy })).toEqual([
       {
@@ -127,7 +129,11 @@ describe('controlRules', () => {
           requestHeaders: [{ header: 'cookie', operation: 'remove' }],
           responseHeaders: [{ header: 'set-cookie', operation: 'remove' }],
         },
-        condition: { domainType: 'thirdParty', excludedResourceTypes: ['main_frame'] },
+        condition: {
+          domainType: 'thirdParty',
+          excludedResourceTypes: ['main_frame', 'sub_frame'],
+          excludedRequestDomains: [...PROTECTED_HOSTS],
+        },
       },
     ]);
     expect(COOKIE_RULE_PRIORITY).toBeGreaterThan(PRIORITY.allow + PRIORITY.important);

@@ -6,6 +6,12 @@ import {
   type BrainModel,
 } from '../engines/brain/brain.ts';
 import { localBrain, localBrainKeys, siteInfoKey } from '../engines/brain/local.ts';
+import {
+  isBannerLink,
+  normalizePicked,
+  PICKED_KEY,
+  pickedDomainOf,
+} from '../engines/brain/picked.ts';
 import { isBeside, opensMenu } from '../engines/brain/menu.ts';
 import { extractRichFeatures, richProbability } from '../engines/brain/rich.ts';
 import {
@@ -275,6 +281,10 @@ async function askModel(): Promise<{ model: BrainModel; nano: boolean; root: str
   }
   return res;
 }
+/** Asked once per frame, by the first ad sign or the first picked ad, whichever comes first. */
+let modelAsk: ReturnType<typeof askModel> | null = null;
+const modelOnce = () => (modelAsk ??= askModel());
+
 function probe(el: Element): void {
   if (asking || SKIP_TAGS.has(el.tagName) || !(el instanceof HTMLElement)) return;
   try {
@@ -283,7 +293,7 @@ function probe(el: Element): void {
     return;
   }
   asking = true;
-  askModel()
+  modelOnce()
     .then((res) => {
       if (!res) {
         stopped = true;
@@ -392,6 +402,71 @@ function shownSources(): string[] {
   return adSources(visible, root, 20);
 }
 
+/** Where the ads the user picked led and who served them (picked.ts); empty on most profiles. */
+let pickedAds: ReadonlySet<string> = new Set();
+/** Hiding a picked ad needs AX-Brain on for this site, as any hide does: asked once. */
+let pickedAllowed: Promise<boolean> | null = null;
+/** Never more than this share of the window: a picked ad is a banner, not a page part. */
+const MAX_PICKED_AREA = 0.6;
+
+const hostOf = (url: string) => {
+  try {
+    return /^https?:/.test(url) ? new URL(url).hostname : '';
+  } catch {
+    return '';
+  }
+};
+
+/** A banner link to, or a frame from, a domain learned from a picked ad; not on its own site. */
+function isPickedAd(el: Element): el is HTMLElement {
+  const link = el instanceof HTMLAnchorElement;
+  if (!link && !(el instanceof HTMLIFrameElement)) return false;
+  const target = hostOf(link ? el.href : (el as HTMLIFrameElement).src);
+  const learned = target ? pickedDomainOf(target, pickedAds) : null;
+  // The advertiser's own site links to itself everywhere. The banner check reads the layout, so last.
+  if (learned === null || pickedDomainOf(host, new Set([learned])) !== null) return false;
+  return !link || isBannerLink(el);
+}
+
+function scanPicked(nodes: Iterable<Element>): void {
+  if (pickedAds.size === 0 || stopped) return;
+  const found: HTMLElement[] = [];
+  for (const el of nodes) if (!hidden.has(el) && isPickedAd(el)) found.push(el);
+  if (found.length === 0) return;
+  pickedAllowed ??= modelOnce().then(
+    (res) => res !== null,
+    () => false,
+  );
+  void pickedAllowed.then((ok) => {
+    if (!ok || stopped) return;
+    for (const el of found) hidePicked(el);
+  });
+}
+
+const PICKED_SELECTOR = 'a[href], iframe[src]';
+const pickedIn = (scope: ParentNode): Element[] => [
+  ...(scope instanceof Element && scope.matches(PICKED_SELECTOR) ? [scope] : []),
+  ...scope.querySelectorAll(PICKED_SELECTOR),
+];
+
+function hidePicked(el: HTMLElement): void {
+  if (!el.isConnected || hidden.has(el) || isWanted(el)) return;
+  const r = el.getBoundingClientRect();
+  if (r.width * r.height > innerWidth * innerHeight * MAX_PICKED_AREA) return;
+  pageText ??= document.body?.innerText.length ?? 0;
+  if (guardsContent(el, pageText)) return;
+  hide(el, ['picked-ad']);
+  pageText = null;
+  if (++reported <= MAX_REPORTS) {
+    void send('brain/hidden', {
+      reasons: ['picked-ad'],
+      features: extractFeatures(el, { currentHost: host, currentRoot: root }),
+      sources: sourcesOf(el),
+      shown: shownSources(),
+    }).catch(() => undefined);
+  }
+}
+
 /** Unsure by the page model: hidden only if Gemini Nano on the device says it is an ad. */
 function askNano(
   el: HTMLElement,
@@ -463,6 +538,7 @@ function fullScan(): void {
   wakeDormant(queue);
   collect(document, queue);
   run(queue);
+  scanPicked(pickedIn(document));
 }
 
 let pendingSelf = new Set<Element>();
@@ -487,6 +563,8 @@ function flush(): void {
     collect(el, queue);
   }
   idle(() => run(queue));
+  // A changed link or frame address is checked itself; new subtrees in full.
+  scanPicked([...self, ...[...deep].flatMap(pickedIn)]);
 }
 
 function start(): void {
@@ -607,4 +685,13 @@ document.addEventListener(SIGNAL_EVENT, (e) => {
   void send('brain/signal', { signal: note.signal, source: note.source }).catch(() => undefined);
 });
 
-if (!isSafePlatform(host)) start();
+if (!isSafePlatform(host)) {
+  start();
+  void chrome.storage.local
+    .get(PICKED_KEY)
+    .then((stored) => {
+      pickedAds = new Set(normalizePicked(stored[PICKED_KEY]).map((p) => p.domain));
+      if (pickedAds.size > 0) idle(() => scanPicked(pickedIn(document)));
+    })
+    .catch(() => undefined);
+}

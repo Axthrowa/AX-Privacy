@@ -160,7 +160,7 @@ export interface ShieldSettings {
 }
 
 export interface Settings {
-  version: 6;
+  version: 7;
   /** Sites paused for a while, to the time the pause ends. Paused sites without one stay paused. */
   pauseUntil: Record<string, number>;
   /** Download newer versions of the packaged lists every 12 hours. */

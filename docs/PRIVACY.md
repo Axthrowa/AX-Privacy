@@ -1,6 +1,6 @@
 # AX Privacy — gizlilik
 
-Sürüm 6.4.0. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar tarayıcıdan çıkmaz.
+Sürüm 6.6.0. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar tarayıcıdan çıkmaz.
 
 ## Tarayıcıda kalanlar
 
@@ -15,6 +15,7 @@ Sürüm 6.4.0. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar 
 | Eklediğiniz filtre listesi | IndexedDB         | Listeyi kaldırınca                                  |
 | AX-Brain kişisel modeli    | `storage.local`   | AX-Brain panelinden sıfırlayınca veya eklenti kalkınca |
 | Öğrenilen izleyiciler      | IndexedDB         | Süre dolunca, sıfırlayınca veya eklenti kalkınca    |
+| Seçtiğiniz reklamların gittiği alan adları (en çok 300) | `storage.local` | AX-Brain panelinden "Hepsini unut" ya da sıfırlayınca; gizli pencerede tutulmaz |
 
 Yedek dosyası (`ax-privacy-settings.json`) sizin indirdiğiniz bir dosyadır. `isBrave` alanını içermez. İstatistik satırları dosyadaysa içe aktarınca geri yazılır.
 

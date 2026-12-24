@@ -14,8 +14,9 @@ type ProfileKeys = Exclude<
 >;
 
 /**
- * Balanced: everything with a low chance of breaking a site. Strict: also the medium-risk ones
- * (third-party cookies, stronger fingerprint protection, click-to-load embeds). Paranoid: Strict
+ * Balanced: everything with a low chance of breaking a site, third-party cookies included (frames
+ * and sign-in hosts keep theirs). Strict: also the medium-risk ones (stronger fingerprint
+ * protection, click-to-load embeds). Paranoid: Strict
  * plus scripts from other sites only where the user allowed them. Balanced is the default for new installs.
  */
 export function profileSettings(profile: PrivacyProfile): Pick<PrivacySettings, ProfileKeys> {
@@ -28,7 +29,7 @@ export function profileSettings(profile: PrivacyProfile): Pick<PrivacySettings, 
     cookieAutoReject: true,
     browserAdApis: true,
     limitClientHints: true,
-    blockThirdPartyCookies: strict,
+    blockThirdPartyCookies: true,
     clickToLoad: strict,
     blockThirdPartyScripts: profile === 'paranoid',
     fingerprint: strict ? 'strict' : 'standard',

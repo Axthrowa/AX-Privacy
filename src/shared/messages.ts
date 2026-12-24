@@ -28,6 +28,7 @@ import {
 } from '../engines/brain/brain.ts';
 import type { PopupMode } from '../engines/popup/click.ts';
 import type { TrackerView } from '../engines/brain/trackers.ts';
+import type { Pick } from '../engines/brain/picked.ts';
 import { BRANDS } from '../engines/security/page-checks.ts';
 import { MAX_MATRIX_RULES, matrixLine, parseMatrix } from '../engines/core/matrix.ts';
 import type { NanoAvailability, NanoQuestion } from '../background/nano.ts';
@@ -68,8 +69,14 @@ export interface Api {
   /** From the popup: opens the element picker in that tab and allows it to save one rule. */
   'picker/start': { req: { tabId: number }; res: null };
   /** From the picker in the top frame; refused unless the popup started it. */
-  /** `features`: AX-Brain vector of the picked element; the brain learns from it. */
-  'picker/add': { req: { selector: string; features?: number[] }; res: { rule: string } };
+  /**
+   * `features`: AX-Brain vector of the picked element; the brain learns from it. `pick`: where the
+   * ad leads and who served it, hidden on other sites from then on.
+   */
+  'picker/add': {
+    req: { selector: string; features?: number[]; pick?: Pick };
+    res: { rule: string };
+  };
   'picker/cancel': { req: NoPayload; res: null };
   'lists/get': { req: NoPayload; res: ListsView };
   'lists/setEnabled': { req: { id: string; enabled: boolean }; res: ListsView };
@@ -173,8 +180,12 @@ export interface Api {
       paused: { site: string; until: number }[];
       trackers: TrackerView[];
       nano: { on: boolean; availability: NanoAvailability };
+      /** Domains learned from the ads the user picked. */
+      picked: number;
     };
   };
+  /** Forget what the picked ads taught (UI only). */
+  'brain/forgetPicked': { req: NoPayload; res: null };
   /** Drop one learned tracker; its rules go with it (UI only). */
   'brain/forgetTracker': { req: { domain: string }; res: null };
   'brain/import': { req: { model: unknown }; res: BrainModel };
@@ -374,6 +385,23 @@ function stringList(v: unknown): string[] | null {
 
 const isUrl = (v: unknown): v is string => typeof v === 'string' && v.length <= 2048;
 
+const webUrls = (v: unknown, max: number): v is string[] =>
+  Array.isArray(v) &&
+  v.length <= max &&
+  v.every((u) => typeof u === 'string' && u.length <= 2048 && /^https?:\/\//.test(u));
+
+function parsePick(raw: unknown): Pick | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const p = raw as Record<string, unknown>;
+  return webUrls(p.links, 5) &&
+    webUrls(p.sources, 8) &&
+    webUrls(p.shown, 20) &&
+    typeof p.textLength === 'number' &&
+    p.textLength >= 0
+    ? { links: p.links, sources: p.sources, shown: p.shown, textLength: p.textLength }
+    : null;
+}
+
 const isFeatureVector = (f: unknown): f is number[] =>
   Array.isArray(f) &&
   f.length === FEATURE_COUNT &&
@@ -402,6 +430,7 @@ export function parseMessage(raw: unknown): Message | null {
     case 'brain/model':
     case 'brain/reset':
     case 'brain/info':
+    case 'brain/forgetPicked':
       return { type: m.type };
     case 'brain/import':
       return { type: m.type, model: m.model };
@@ -499,10 +528,15 @@ export function parseMessage(raw: unknown): Message | null {
       return typeof m.tabId === 'number' ? { type: m.type, tabId: m.tabId } : null;
     case 'picker/add': {
       if (typeof m.selector !== 'string' || m.selector.length > 1024) return null;
-      if (m.features === undefined) return { type: m.type, selector: m.selector };
-      return isFeatureVector(m.features)
-        ? { type: m.type, selector: m.selector, features: m.features }
-        : null;
+      if (m.features !== undefined && !isFeatureVector(m.features)) return null;
+      // A pick that does not parse only teaches nothing; the rule is still saved.
+      const pick = parsePick(m.pick);
+      return {
+        type: m.type,
+        selector: m.selector,
+        ...(m.features !== undefined && { features: m.features as number[] }),
+        ...(pick && { pick }),
+      };
     }
     case 'brain/signal':
       return (m.signal === 'storage' || m.signal === 'fingerprint') &&
@@ -514,10 +548,6 @@ export function parseMessage(raw: unknown): Message | null {
     case 'brain/hidden': {
       const sources = m.sources ?? [];
       const shown = m.shown ?? [];
-      const webUrls = (v: unknown, max: number): v is string[] =>
-        Array.isArray(v) &&
-        v.length <= max &&
-        v.every((u) => typeof u === 'string' && u.length <= 2048 && /^https?:\/\//.test(u));
       return isFeatureVector(m.features) &&
         Array.isArray(m.reasons) &&
         m.reasons.length <= 12 &&

@@ -34,7 +34,7 @@ const ADDED_IN_V4 = ['ublock-resource-abuse'];
 const ADDED_IN_V6 = ['ax-compat'];
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  version: 6,
+  version: 7,
   autoUpdateLists: true,
   pauseUntil: {},
   enabled: true,
@@ -46,7 +46,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   userLists: [],
   isBrave: null,
   privacy: {
-    blockThirdPartyCookies: false,
+    blockThirdPartyCookies: true,
     cookieAutoReject: true,
     fingerprint: 'standard',
     gpc: true,
@@ -195,10 +195,13 @@ export function normalizeSettings(raw: unknown): Settings {
         ? r.customCosmetic
         : '';
   const video = normalizeVideo(r.video);
+  const privacy = normalizePrivacy(r.privacy);
+  // Version 7 blocks third-party cookies for everyone; it was off unless chosen before.
+  if (typeof r.version === 'number' && r.version < 7) privacy.blockThirdPartyCookies = true;
   // Version 5 turned the player layer on for everyone; it was an opt-in beta before.
   if (typeof r.version === 'number' && r.version < 5) video.genericPlayers = true;
   return {
-    version: 6,
+    version: 7,
     autoUpdateLists: bool(r.autoUpdateLists, d.autoUpdateLists),
     pauseUntil: Object.fromEntries(
       Object.entries(record(r.pauseUntil)).filter(
@@ -217,7 +220,7 @@ export function normalizeSettings(raw: unknown): Settings {
     customRules,
     userLists: normalizeUserLists(r.userLists),
     isBrave: typeof r.isBrave === 'boolean' ? r.isBrave : null,
-    privacy: normalizePrivacy(r.privacy),
+    privacy,
     video,
     theme: isTheme(r.theme) ? r.theme : d.theme,
     ui: normalizeUi(r.ui),

@@ -130,3 +130,83 @@ test('a page of a site seen before asks the worker nothing, until AX-Brain rests
     server.close();
   }
 });
+
+test('an ad picked on one site is hidden on other sites, never on its own site or as a text link', async ({
+  context,
+  extensionId,
+  worker,
+}) => {
+  await expect
+    .poll(() =>
+      worker.evaluate(async () =>
+        (await chrome.scripting.getRegisteredContentScripts()).some((c) => c.id === 'brain-scan'),
+      ),
+    )
+    .toBe(true);
+  // Plain markup with no ad words: nothing hides it until the user picks it once.
+  const AD = 'http://go.nexus-third.example';
+  const { server, port: p } = await startServer((req, res) => {
+    if (req.url?.endsWith('.gif')) {
+      res.writeHead(200, { 'content-type': 'image/gif' });
+      res.end(GIF);
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><title>dizi</title>
+<main><h1>Bölüm</h1><p>${'Bölüm özeti burada. '.repeat(40)}</p>
+<p><a id="text" href="${AD}:${p}/hakkinda">Bu sitenin hakkında yazısı</a></p>
+<p>${'Oyuncular ve konu. '.repeat(20)}<a id="banner" href="${AD}:${p}/kampanya"><img src="/b.gif" width="260" height="120" alt=""></a>${' Yorumlar. '.repeat(20)}</p></main>`);
+  });
+  const url = (host: string) => `http://${host}:${p}/`;
+  try {
+    const other = await context.newPage();
+    await other.goto(url('www.nexus-other.example'));
+    // AX-Brain has looked at the page by then; nothing in it says ad.
+    await other.waitForTimeout(1500);
+    await expect(other.locator('#banner')).toBeVisible();
+
+    const a = await context.newPage();
+    await a.goto(url('www.nexus-test.example'));
+    const ui = await context.newPage();
+    await ui.goto(`chrome-extension://${extensionId}/dashboard.html`);
+    await ui.evaluate(async (u) => {
+      const [tab] = await chrome.tabs.query({ url: u });
+      await chrome.runtime.sendMessage({ type: 'picker/start', tabId: tab?.id });
+    }, url('www.nexus-test.example'));
+    await a.bringToFront();
+    await expect(a.getByRole('dialog', { name: 'Öğe gizleme' })).toBeVisible();
+    const box = await a.locator('#banner img').boundingBox();
+    if (!box) throw new Error('no banner');
+    await a.mouse.move(box.x + 10, box.y + 10);
+    await a.mouse.down();
+    await a.mouse.up();
+    await a.getByRole('button', { name: 'Bu sitede gizle' }).click();
+    await expect(a.locator('#banner')).toBeHidden();
+    await expect
+      .poll(() =>
+        worker.evaluate(async () => {
+          const stored = (await chrome.storage.local.get('axPickedAds')).axPickedAds as
+            { domain: string }[] | undefined;
+          return stored?.map((s) => s.domain);
+        }),
+      )
+      .toEqual(['nexus-third.example']);
+
+    // Another site: the banner going there is hidden, the text link stays, and so does the page.
+    await other.goto(url('www.nexus-other.example'));
+    await expect(other.locator('#banner')).toBeHidden();
+    await expect(other.locator('#text')).toBeVisible();
+    await expect(other.locator('main')).toBeVisible();
+    // The advertiser's own site links to itself.
+    const own = await context.newPage();
+    await own.goto(url('www.nexus-third.example'));
+    await expect(own.locator('#banner')).toBeVisible();
+
+    // Forgotten from the dashboard: shown again.
+    await ui.evaluate(() => chrome.runtime.sendMessage({ type: 'brain/forgetPicked' }));
+    await other.goto(url('www.nexus-other.example'));
+    await expect(other.locator('#banner')).toBeVisible();
+  } finally {
+    server.close();
+  }
+});

@@ -14,6 +14,9 @@ function setup(initial: Partial<Settings> = {}) {
     startPicker: vi.fn<(tabId: number) => Promise<void>>(async () => undefined),
     takePicker: vi.fn<(tabId: number) => Promise<boolean>>(async () => false),
     trainBrain: vi.fn<(features: number[]) => Promise<void>>(async () => undefined),
+    learnPickedAd: vi.fn(async () => undefined),
+    pickedAdCount: vi.fn(async () => 0),
+    forgetPickedAds: vi.fn(async () => undefined),
     brainModel: vi.fn(async () => createDefaultModel()),
     brainPausedUntil: vi.fn<(site: string) => Promise<number | null>>(async () => null),
     brainHidden: vi.fn(async () => undefined),
@@ -436,10 +439,16 @@ describe('router', () => {
       tabId: 5,
       frameId: 0,
     } as SenderContext;
-    await route({ type: 'picker/add', selector: '.ad', features }, { ...content, incognito: true });
+    const pick = { links: ['https://bet.example/x'], sources: [], shown: [], textLength: 0 };
+    await route(
+      { type: 'picker/add', selector: '.ad', features, pick },
+      { ...content, incognito: true },
+    );
     expect(deps.trainBrain).not.toHaveBeenCalled();
-    await route({ type: 'picker/add', selector: '.ad2', features }, content);
+    expect(deps.learnPickedAd).not.toHaveBeenCalled();
+    await route({ type: 'picker/add', selector: '.ad2', features, pick }, content);
     expect(deps.trainBrain).toHaveBeenCalledWith(features);
+    expect(deps.learnPickedAd).toHaveBeenCalledWith('https://a.example/', pick);
   });
 
   it('pauses a site for a while and brings protection back by itself', async () => {

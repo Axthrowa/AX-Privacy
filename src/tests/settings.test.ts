@@ -49,9 +49,9 @@ describe('normalizeSettings', () => {
     expect(later.enabledLists).toEqual(['easylist']);
   });
 
-  it('keeps every privacy feature that can break sites off by default', () => {
+  it('blocks third-party cookies and keeps every privacy feature that can break sites off', () => {
     expect(DEFAULT_SETTINGS.privacy).toEqual({
-      blockThirdPartyCookies: false,
+      blockThirdPartyCookies: true,
       cookieAutoReject: true,
       fingerprint: 'standard',
       gpc: true,
@@ -94,7 +94,7 @@ describe('normalizeSettings', () => {
         isBrave: true,
       }),
     ).toEqual({
-      version: 6,
+      version: 7,
       autoUpdateLists: true,
       pauseUntil: {},
       enabled: false,
@@ -169,6 +169,16 @@ describe('normalizeSettings', () => {
       sponsorModes: { ...DEFAULT_SPONSOR_MODES, intro: 'auto' },
       sponsorChannels: ['@somechannel'],
     });
+  });
+
+  it('turns third-party cookie blocking on once for profiles from before version 7', () => {
+    const off = { blockThirdPartyCookies: false };
+    expect(normalizeSettings({ version: 6, privacy: off }).privacy.blockThirdPartyCookies).toBe(
+      true,
+    );
+    expect(normalizeSettings({ version: 7, privacy: off }).privacy.blockThirdPartyCookies).toBe(
+      false,
+    );
   });
 
   it('turns the player layer on once for profiles from before version 5', () => {

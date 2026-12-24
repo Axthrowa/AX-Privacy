@@ -2,6 +2,15 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.6.0
+
+- **AX-Brain seçtiğiniz reklamlardan öğrenir:** öğe seçiciyle bir reklamı engellediğinizde AX-Brain reklamın götürdüğü siteyi (örneğin bir bahis ya da kampanya sayfası) ve reklamı sunan sunucuyu not eder. Aynı yere giden resimli afişler ve aynı sunucudan gelen reklam çerçeveleri, listeler onları tanımasa bile, başka sitelerde de kendiliğinden gizlenir. Sunucu 3 farklı sitede reklam olarak işaretlenirse ağ isteği de engellenir. Siteyi bozmamak için: çok yazı içeren ya da birçok siteye bağlantı veren kutulardan, sayfanın kendi sitesinden, yaklaşık 5.900 tanınmış siteden, giriş, ödeme ve ortak CDN alanlarından hiçbir şey öğrenilmez; yazı bağlantıları ve ekranın büyük kısmını kaplayan öğeler gizlenmez; reklam verenin kendi sitesinde hiçbir şey gizlenmez. Gizlenen her öğe AX-Brain'in geri alma bildirimiyle geri getirilebilir; AX-Brain'i bir sitede durdurmak orada gizlemeyi de durdurur. AX-Brain panelinde kaç alan adı öğrenildiği görünür ve "Hepsini unut" ile silinir. Gizli pencerelerde seçilen reklamlardan bir şey öğrenilmez.
+- **Reklamı yoğun sitelerde deneme:** 32 popüler, 20 indirme ve 26 dizi/TV sitesi denendi. Ölçülebilen 69 sitede AX kapalıyken 399 görünür reklam alanı ve 8.220 reklam isteği vardı; AX açıkken görünür reklam alanı kalmadı, reklam isteği 105'e indi (site başına bir iki) ve tıklamalarla açılan reklam sekmesi olmadı. Kaybolan bağlantılar incelendi: hepsi reklam, sponsorlu içerik ya da sayfayı kaplayan tanıtım penceresiydi.
+
+## 6.5.0
+
+- **Üçüncü taraf çerezleri varsayılan olarak engellenir:** sayfanın başka sitelere gönderdiği isteklerden (izleme pikselleri, betikler, ölçüm istekleri) Cookie ve Set-Cookie başlıkları siliniyor. Eskiden bu yalnız "Sıkı" profilde açıktı; artık "Dengeli" profilde de açık ve mevcut kurulumlarda bir kez açılıyor. Siteleri bozmaması için iki istisna var: gömülü pencereler (giriş, 3D Secure, yorumlar, oynatıcılar) kendi çerezlerini koruyor; giriş, ödeme, banka ve doğrulama (captcha) siteleri de her yerde çerezlerini koruyor. Simgedeki sayı yalnız engellenen adresleri saydığı için bu kural sayıyı artırmıyor. Bir site bozulursa o sitede gizlilik korumasını kapatmak yeterli.
+
 ## 6.4.0
 
 - **Tanınmış sitelerde giriş pencereleri açılır:** pop-up kalkanı, sitenin kodu başka bir alandan (CDN) geldiğinde giriş, ödeme ve paylaşım pencerelerini reklam sanıp kapatabiliyordu. Yaklaşık 5.900 tanınmış sitede (benzer alan adı korumasının kullandığı liste) ve okul/üniversite alanlarında (edu.tr, k12.tr) kalkan artık "Gevşek" çalışıyor: yalnızca kesin reklam numaralarını (pop-under, sayfayı kaplayan reklam katmanı) durduruyor. Yetişkin siteleri ve herkesin sayfa açabildiği barındırma alanları bu listede yok. "Sıkı" modu seçen kullanıcıda değişiklik yok.

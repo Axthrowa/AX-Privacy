@@ -27,6 +27,7 @@ import {
   TRUSTED_POPUP_SITES,
 } from '../engines/security/heuristics.ts';
 import { loginBrandMismatch } from '../engines/security/page-checks.ts';
+import { forgetPickedAds, learnPickedAd, pickedAdCount } from './picked-ads.ts';
 import {
   applyFilters,
   blockingList,
@@ -297,10 +298,14 @@ const router = createRouter({
     reports.brainHidden(tabId, url, reasons, features),
   brainReset: async () => {
     await chrome.storage.local.remove(BRAIN_KEY);
+    await forgetPickedAds();
     await forgetAllTrackers();
     await inQueue(async () => apply(await loadSettings()));
   },
   brainTrackers: trackerView,
+  learnPickedAd,
+  pickedAdCount,
+  forgetPickedAds,
   brainSetThreshold: setBrainThreshold,
   // Availability needs the offscreen document; it is opened only once the user turned layer 3 on.
   brainNano: async () => {

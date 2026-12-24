@@ -6,6 +6,7 @@ import {
   looksLikeId,
   MAX_TRACKERS,
   observe,
+  pickedDomains,
   prune,
   stateOf,
   TRACKER_TTL_MS,
@@ -121,5 +122,49 @@ describe('AX-Brain: learning ad servers from hidden ads', () => {
       lastSeen: 1,
     };
     expect(stateOf(r)).toBe('watch');
+  });
+});
+
+describe('AX-Brain: learning from picked ads', () => {
+  const pick = (links: string[], sources: string[] = [], textLength = 0) => ({
+    links,
+    sources,
+    shown: [],
+    textLength,
+  });
+  const none = () => false;
+
+  it('learns where a picked banner leads and who served it, never the page itself', () => {
+    expect(
+      pickedDomains(
+        'film.example',
+        pick(
+          ['https://go.bet-site.example/r?id=1', 'https://www.film.example/next'],
+          ['https://cdn.bannerhost.example/b.gif'],
+        ),
+        none,
+      ),
+    ).toEqual(['bet-site.example', 'bannerhost.example']);
+  });
+
+  it('learns nothing from a box of page content: long text or links to many sites', () => {
+    expect(pickedDomains('a.example', pick(['https://bet.example/'], [], 301), none)).toEqual([]);
+    const many = ['b', 'c', 'd', 'e'].map((s) => `https://${s}.example/`);
+    expect(pickedDomains('a.example', pick(many), none)).toEqual([]);
+  });
+
+  it('never learns well-known sites, shared hosts or sign-in hosts', () => {
+    const known = (d: string) => d === 'shop.example';
+    expect(
+      pickedDomains(
+        'a.example',
+        pick([
+          'https://shop.example/item',
+          'https://accounts.google.com/x',
+          'https://youtube.com/watch?v=1',
+        ]),
+        known,
+      ),
+    ).toEqual([]);
   });
 });

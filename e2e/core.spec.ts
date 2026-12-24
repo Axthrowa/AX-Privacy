@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { BASE_SCRIPTS, BRAVE_PATH, EXTENSION_DIR, browserLabel, expect, test } from './fixtures.ts';
 import type { BrowserKind } from './fixtures.ts';
 
-const RULE_CDN_COOKIES = 8;
+// Third-party cookies, stripped by default since 6.5; the CDN cookie rule is then not needed.
+const RULE_THIRD_PARTY_COOKIES = 3;
 // Rotating ad loaders and their fallback host, blocked whenever protection is on.
 const RULE_ROTATING_ADS = [11, 12];
 // The five standard campaign tags, removed from page addresses while link cleaning is on.
@@ -19,8 +20,8 @@ const RULE_AD_HOSTS = 23;
 // Brave sends the GPC header itself, so the rule for it is installed only elsewhere.
 const RULE_GPC = 7;
 const defaultRules = (kind: BrowserKind) => [
+  RULE_THIRD_PARTY_COOKIES,
   ...(kind === 'brave' ? [] : [RULE_GPC]),
-  RULE_CDN_COOKIES,
   ...RULE_ROTATING_ADS,
   RULE_CAMPAIGN_PARAMS,
   RULE_EMPTY_VAST,
@@ -251,7 +252,7 @@ test('files replaced between browser runs still get the new rules and keep the s
     };
   });
   expect(state.custom).toBe('keep.example##.mine');
-  expect(state.version).toBe(6);
+  expect(state.version).toBe(7);
   expect([state.learns, state.listens]).toEqual([true, true]);
   expect(state.rulesets).toContain('ublock-unbreak');
   await context.close();

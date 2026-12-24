@@ -1,6 +1,7 @@
 import { L } from '../shared/i18n.ts';
 import { parseModel, type BrainModel } from '../engines/brain/brain.ts';
 import type { TrackerView } from '../engines/brain/trackers.ts';
+import type { Pick } from '../engines/brain/picked.ts';
 import type { NanoAvailability, NanoQuestion } from './nano.ts';
 import { pickedRule } from '../filters/custom.ts';
 import { moduleOn } from '../engines/core/control.ts';
@@ -64,6 +65,10 @@ export interface RouterDeps {
   startPicker(tabId: number): Promise<void>;
   /** True once per `startPicker` for that tab. */
   takePicker(tabId: number): Promise<boolean>;
+  /** What a picked ad teaches: its servers and where it leads, hidden on other sites. */
+  learnPickedAd(pageUrl: string | undefined, pick: Pick): Promise<void>;
+  pickedAdCount(): Promise<number>;
+  forgetPickedAds(): Promise<void>;
   /** One AX-Brain training step from an element the user picked as an ad. */
   trainBrain(features: number[]): Promise<void>;
   brainModel(): Promise<BrainModel>;
@@ -302,6 +307,7 @@ export function createRouter(deps: RouterDeps) {
         }, 'filters');
         // Private windows leave no trace, not even in the model.
         if (msg.features && !ctx.incognito) await deps.trainBrain(msg.features);
+        if (msg.pick && !ctx.incognito) await deps.learnPickedAd(ctx.tabUrl, msg.pick);
         return { rule };
       }
       case 'rules/report':
@@ -568,7 +574,11 @@ export function createRouter(deps: RouterDeps) {
           paused: await deps.brainPausedSites(),
           trackers: await deps.brainTrackers(),
           nano: await deps.brainNano(),
+          picked: await deps.pickedAdCount(),
         };
+      case 'brain/forgetPicked':
+        await deps.forgetPickedAds();
+        return null;
       case 'brain/signal':
         if (ctx.tabUrl === undefined) return null;
         await deps.brainSignal(ctx.tabUrl, msg.source, msg.signal, ctx.incognito === true);

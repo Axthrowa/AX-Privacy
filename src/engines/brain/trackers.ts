@@ -4,6 +4,7 @@
 import { CDN_COOKIE_HOSTS } from '../core/cdn-cookies.ts';
 import { PROTECTED_HOSTS } from '../core/protected-hosts.ts';
 import { looksLikeId } from './id-value.ts';
+import { MAX_PICKED_LINK_SITES, MAX_PICKED_TEXT, type Pick } from './picked.ts';
 import { IMMUNE_ROOTS } from './brain.ts';
 import { isSafePlatform } from './scorer.ts';
 import { siteKey } from '../../shared/url.ts';
@@ -108,6 +109,24 @@ export function adServerDomains(
   const visible = new Set(shown.map(siteKey));
   return [...new Set(sources.map(siteKey))].filter(
     (d): d is string => !!d && d !== site && !visible.has(d),
+  );
+}
+
+/**
+ * The domains a pick on `site` teaches. Nothing from a box that holds page content, nothing the
+ * page itself or a well-known site (`known`) owns, and nothing whose loss breaks pages.
+ */
+export function pickedDomains(
+  site: string,
+  pick: Pick,
+  known: (domain: string) => boolean,
+): string[] {
+  if (pick.textLength > MAX_PICKED_TEXT) return [];
+  const leads = [...new Set(pick.links.map(siteKey))].filter((d): d is string => !!d && d !== site);
+  if (leads.length > MAX_PICKED_LINK_SITES) return [];
+  const servers = adServerDomains(site, pick.sources, pick.shown);
+  return [...new Set([...leads, ...servers])].filter(
+    (d) => !neverLearn(d) && !sharedHost(d) && !cookieOnly(d) && !known(d),
   );
 }
 

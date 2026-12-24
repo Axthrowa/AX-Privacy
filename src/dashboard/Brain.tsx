@@ -243,6 +243,32 @@ export function Brain({
         </ul>
       )}
 
+      <h3>{L('Seçtiğiniz reklamlardan öğrenilenler', 'Learned from the ads you picked')}</h3>
+      <p className="note">
+        {L(
+          'Öğe seçiciyle bir reklamı engellediğinizde AX-Brain reklamın götürdüğü siteyi ve onu sunan sunucuyu not eder; aynı yere giden afişler ve çerçeveler başka sitelerde de gizlenir. Çok yazı içeren ya da birçok siteye bağlantı veren kutulardan, sayfanın kendi sitesinden ve tanınmış sitelerden hiçbir şey öğrenilmez. Gizlenen her öğe geri alınabilir.',
+          'When you block an ad with the element picker, AX-Brain notes the site the ad leads to and the server that delivered it; banners and frames going there are hidden on other sites too. Nothing is learned from boxes with much text or links to many sites, from the page’s own site, or from well-known sites. Every hidden element can be brought back.',
+        )}
+      </p>
+      <div className="row">
+        <span>
+          {info?.picked ?? 0} {L('alan adı', 'domains')}
+        </span>
+        <button
+          type="button"
+          className="secondary"
+          disabled={!info?.picked}
+          onClick={() =>
+            void guard(async () => {
+              await send('brain/forgetPicked', {});
+              await reload();
+            })
+          }
+        >
+          {L('Hepsini unut', 'Forget all')}
+        </button>
+      </div>
+
       <h3>{L('Kişisel model', 'Personal model')}</h3>
       <div className="row">
         <button

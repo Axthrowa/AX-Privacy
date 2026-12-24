@@ -95,37 +95,38 @@ test('tracking parameters are stripped from pages and requests without redirect 
   expect(hits.some((h) => h.includes('gclid'))).toBe(false);
 });
 
-test('third-party cookie stripping is opt-in and spares first-party requests', async ({
+test('third-party cookies are stripped by default, except in frames, on sign-in hosts and first-party', async ({
   context,
   extensionId,
   worker,
 }) => {
-  const outcome = (url: string) =>
+  const outcome = (url: string, type = 'image') =>
     worker.evaluate(
-      async (u) =>
+      async ([u, t]) =>
         (
           await chrome.declarativeNetRequest.testMatchOutcome({
             url: u,
-            type: 'image' as chrome.declarativeNetRequest.ResourceType,
+            type: t as chrome.declarativeNetRequest.ResourceType,
             initiator: 'http://site.nexus-test.example',
           })
         ).matchedRules
           // GPC, CDN cookies and Client Hints match any third-party request; only rule 3 matters here.
           .filter((r) => r.rulesetId === '_dynamic' && ![7, 8, 15].includes(r.ruleId))
           .map((r) => r.ruleId),
-      url,
+      [url, type] as const,
     );
-  expect(await outcome(`${host(OTHER)}/p.gif`)).toEqual([]);
+  await expect.poll(() => outcome(`${host(OTHER)}/p.gif`)).toEqual([3]);
+  expect(await outcome(`${host(OTHER)}/frame`, 'sub_frame')).toEqual([]);
+  expect(await outcome('https://accounts.google.com/gsi/client', 'script')).toEqual([]);
+  expect(await outcome(`${host('cdn.nexus-test.example')}/p.gif`)).toEqual([]);
 
   const dash = await dashboard(context, extensionId);
   const toggle = dash.getByRole('switch', { name: 'Üçüncü taraf çerezlerini engelle' });
-  await toggle.click();
   await expect(toggle).toBeChecked();
-  await expect.poll(() => outcome(`${host(OTHER)}/p.gif`)).toEqual([3]);
-  expect(await outcome(`${host('cdn.nexus-test.example')}/p.gif`)).toEqual([]);
-
   await toggle.click();
   await expect.poll(() => outcome(`${host(OTHER)}/p.gif`)).toEqual([]);
+  await toggle.click();
+  await expect.poll(() => outcome(`${host(OTHER)}/p.gif`)).toEqual([3]);
 });
 
 test('cookie auto-reject clicks "reject" on a recognised banner and reports it', async ({
