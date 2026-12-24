@@ -288,6 +288,9 @@ export function isTabUnderRedirect(
   clickedHref: string | null,
 ): boolean {
   if (!isForeignPopup(pageUrl, destUrl)) return false;
+  // A site sends the tab on to its sign-in or payment host after a login window: not an ad.
+  const dest = resolved(pageUrl, destUrl) ?? '';
+  if (isTrustedDestination(dest) || isSignInUrl(dest)) return false;
   const doc = (u: string) => resolved(pageUrl, u)?.split('#')[0];
   return clickedHref === null || doc(clickedHref) !== doc(destUrl);
 }
@@ -302,7 +305,5 @@ export function isLinkHijack(
   clickedHref: string | null,
 ): boolean {
   if (!clickedHref || isForeignPopup(pageUrl, clickedHref)) return false;
-  if (!isTabUnderRedirect(pageUrl, destUrl, clickedHref)) return false;
-  const dest = resolved(pageUrl, destUrl) ?? '';
-  return !isTrustedDestination(dest) && !isSignInUrl(dest);
+  return isTabUnderRedirect(pageUrl, destUrl, clickedHref);
 }

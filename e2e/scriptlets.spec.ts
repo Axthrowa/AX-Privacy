@@ -826,5 +826,6 @@ test('a compatibility fix reaches the pop-up guard without a new version, and ca
   expect(await publish('@@*$popup,domain=fixed.nexus-test.example')).toContain(
     '*://*.fixed.nexus-test.example/*',
   );
-  expect(await publish('! nothing left to fix')).toEqual([]);
+  // Well-known sites stay on the list (heuristics.ts TRUSTED_POPUP_SITES).
+  expect(await publish('! nothing left to fix')).not.toContain('*://*.fixed.nexus-test.example/*');
 });

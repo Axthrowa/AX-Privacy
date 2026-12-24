@@ -2,6 +2,11 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.4.0
+
+- **Tanınmış sitelerde giriş pencereleri açılır:** pop-up kalkanı, sitenin kodu başka bir alandan (CDN) geldiğinde giriş, ödeme ve paylaşım pencerelerini reklam sanıp kapatabiliyordu. Yaklaşık 5.900 tanınmış sitede (benzer alan adı korumasının kullandığı liste) ve okul/üniversite alanlarında (edu.tr, k12.tr) kalkan artık "Gevşek" çalışıyor: yalnızca kesin reklam numaralarını (pop-under, sayfayı kaplayan reklam katmanı) durduruyor. Yetişkin siteleri ve herkesin sayfa açabildiği barındırma alanları bu listede yok. "Sıkı" modu seçen kullanıcıda değişiklik yok.
+- **Girişte sekme geri çevrilmez:** "Giriş yap" gibi bir düğmeye tıklayınca ya da parola yazınca site sekmeyi başka bir alandaki giriş sayfasına gönderiyorsa, AX bunu reklam yönlendirmesi sanıp sekmeyi giriş sayfasına geri döndürebiliyordu; giriş döngüye giriyordu. Giriş sürerken (2 dakika) bu yönlendirme kontrolü susuyor. Sekmenin tanınmış giriş ve ödeme sitelerine (Google, Microsoft, Apple, PayPal, OAuth/SAML adresleri) gitmesi de artık hiç engellenmiyor. "Gevşek" modda bu kontrol tamamen kapalı.
+
 ## 6.3.8
 
 - **Simgeye tıklayınca pencere hemen açılır:** açılır pencere içini çizmeden önce ayarları arka plandan bekliyordu. Arka plan uykudan uyanırken ya da başka bir işle meşgulken pencere 25 piksellik boş bir kare olarak kalıyor, açılmamış gibi görünüyordu. Ayarlar artık doğrudan tarayıcının deposundan okunuyor. Arka plan 2 saniye meşgulken pencere eskiden 2 saniyede, şimdi 0,08 saniyede doluyor.

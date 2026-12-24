@@ -30,6 +30,7 @@ export const BASE_SCRIPTS = [
   'page-security',
   'popup-notice',
   'popups',
+  'popups-allowed',
   'scriptlets',
   'tw-ads',
   'video-generic',

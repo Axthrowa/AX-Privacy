@@ -1,3 +1,4 @@
+import { TRUSTED_POPUP_SITES } from '../engines/security/heuristics.ts';
 import { describe, expect, it } from 'vitest';
 import {
   ALWAYS_EXCLUDED,
@@ -208,6 +209,16 @@ describe('contentScripts', () => {
     expect(fixed(on)?.matches).toContain('*://*.fixed.example/*');
     const strict = { ...on, shields: { ...on.shields, popupMode: 'strict' as const } };
     expect(fixed(strict)).toBeUndefined();
+  });
+  it('trusts well-known sites and school zones to open windows, never open hosting', () => {
+    expect(TRUSTED_POPUP_SITES).toContain('github.com');
+    expect(TRUSTED_POPUP_SITES).toContain('edu.tr');
+    expect(TRUSTED_POPUP_SITES).not.toContain('tumblr.com');
+    expect(TRUSTED_POPUP_SITES).not.toContain('amazonaws.com');
+    const allowed = contentScripts(on, [], false, TRUSTED_POPUP_SITES).find(
+      (c) => c.id === 'popups-allowed',
+    );
+    expect(allowed?.matches).toContain('*://*.edu.tr/*');
   });
   it('keeps the pop-up guard and AX-Brain off government zones', () => {
     const byId = new Map(contentScripts(on).map((s) => [s.id, s]));

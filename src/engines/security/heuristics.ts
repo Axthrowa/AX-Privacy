@@ -206,6 +206,20 @@ for (const label of POPULAR.keys()) {
   POPULAR_BY_LENGTH.set(label.length, list);
 }
 
+/** Hosts where anyone can publish a page with scripts of their own: not one brand's site. */
+const OPEN_HOSTS = new Set(['tumblr.com', 'amazonaws.com']);
+
+/**
+ * Sites the pop-up guard trusts to open their own windows: the popular sites above and Turkey's
+ * school and university zones. It still stops clear ads there (pop-under tricks, page-wide ad
+ * layers), but not the sign-in, payment and share windows a heuristic can mistake for ads.
+ */
+export const TRUSTED_POPUP_SITES: readonly string[] = [
+  ...new Set([...POPULAR.values()].flat().filter((d) => !OPEN_HOSTS.has(d))),
+  'edu.tr',
+  'k12.tr',
+];
+
 /** Two edits only for longer names: short ones are two letters from many real words. */
 const allowedEdits = (length: number) => (length >= 9 ? 2 : 1);
 

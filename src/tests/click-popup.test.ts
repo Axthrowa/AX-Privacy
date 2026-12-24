@@ -282,6 +282,11 @@ describe('isTabUnderRedirect', () => {
     expect(isTabUnderRedirect(page, `${out}#top`, out)).toBe(false);
     expect(isTabUnderRedirect(page, 'https://netprime.me/next', out)).toBe(false);
   });
+  it('lets the site move on to a sign-in or payment host after a login window', () => {
+    expect(isTabUnderRedirect(page, 'https://accounts.google.com/signin', null)).toBe(false);
+    expect(isTabUnderRedirect(page, 'https://sso.example/oauth2/authorize?x=1', null)).toBe(false);
+    expect(isTabUnderRedirect(page, 'https://www.paypal.com/checkoutnow', out)).toBe(false);
+  });
 });
 
 describe('isLinkHijack', () => {

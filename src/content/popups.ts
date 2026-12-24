@@ -288,6 +288,9 @@ addEventListener(
 if (window === top && window.navigation) {
   window.navigation.addEventListener('navigate', (e) => {
     if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest !== null) return;
+    // Trusted sites ask for clear ads only; while the user signs in, the site moves the tab on
+    // to its sign-in host once the account window closes.
+    if (mode === 'relaxed' || Date.now() < signInUntil) return;
     const dest = e.destination.url;
     const since = Date.now() - openedTabAt;
     // Pop-unders also wait until the tab is out of sight; a minute covers that without lingering.

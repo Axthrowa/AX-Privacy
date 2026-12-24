@@ -592,7 +592,7 @@ export function contentScripts(
   fpSeed: readonly number[] = [],
   /** Updated lists brought `+js()` rows the package lacks (background/list-updates.ts). */
   scriptletDelta = false,
-  /** Sites the compatibility list lets open windows. */
+  /** Sites the compatibility list lets open windows, and the well-known sites trusted to. */
   compatPopups: readonly string[] = [],
 ): chrome.scripting.RegisteredContentScript[] {
   if (!s.enabled) return [];

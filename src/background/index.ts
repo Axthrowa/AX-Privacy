@@ -24,6 +24,7 @@ import {
   loginBlockers,
   officialGov,
   passwordTarget,
+  TRUSTED_POPUP_SITES,
 } from '../engines/security/heuristics.ts';
 import { loginBrandMismatch } from '../engines/security/page-checks.ts';
 import {
@@ -179,7 +180,7 @@ async function apply(s: Settings): Promise<void> {
     s,
     await sessionFpSeed(),
     Object.keys(delta ?? {}).some((id) => s.enabledLists.includes(id)),
-    await compatPopups(s),
+    [...(await compatPopups(s)), ...TRUSTED_POPUP_SITES],
   );
   const key = scriptsKey(scripts);
   if (key !== prev.scripts) {
