@@ -94,7 +94,7 @@ describe('normalizeSettings', () => {
         isBrave: true,
       }),
     ).toEqual({
-      version: 7,
+      version: 8,
       autoUpdateLists: true,
       pauseUntil: {},
       enabled: false,
@@ -140,7 +140,7 @@ describe('normalizeSettings', () => {
       nocookieEmbeds: false,
       adMute: false,
       adSpeedUp: false,
-      sponsorSkip: false,
+      sponsorSkip: true,
       sponsorModes: DEFAULT_SPONSOR_MODES,
       sponsorChannels: [],
     });
@@ -169,6 +169,13 @@ describe('normalizeSettings', () => {
       sponsorModes: { ...DEFAULT_SPONSOR_MODES, intro: 'auto' },
       sponsorChannels: ['@somechannel'],
     });
+  });
+
+  it('turns sponsor skipping on once for profiles from before version 8', () => {
+    const off = { sponsorSkip: false };
+    expect(normalizeSettings({ version: 7, video: off }).video.sponsorSkip).toBe(true);
+    // Turned off again after the upgrade, it stays off.
+    expect(normalizeSettings({ version: 8, video: off }).video.sponsorSkip).toBe(false);
   });
 
   it('turns third-party cookie blocking on once for profiles from before version 7', () => {

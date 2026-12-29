@@ -37,6 +37,7 @@ export const BASE_SCRIPTS = [
   'yt-ads',
   'yt-autoskip',
   'yt-guard',
+  'yt-skip',
   'yt-sponsored',
 ];
 /** Fake hosts resolved to the local test server; nothing leaves the machine. */

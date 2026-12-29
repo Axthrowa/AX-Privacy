@@ -13,7 +13,7 @@ import type { ListsView, PopupState, Settings, TabReport } from '../shared/types
 import { detectBrave } from './brave.ts';
 import { matrixVerdict, parseMatrix, setCell } from '../engines/core/matrix.ts';
 import { siteKey } from '../shared/url.ts';
-import { Fix } from './Fix.tsx';
+import { Fix, savedWizard, type WizardState } from './Fix.tsx';
 import { applyLook } from './look.ts';
 import { mount } from './mount.tsx';
 import {
@@ -560,6 +560,7 @@ function Popup() {
   const [threats, setThreats] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [fixing, setFixing] = useState(false);
+  const [wizard, setWizard] = useState<WizardState | null>(null);
   const [resetDone, setResetDone] = useState(false);
 
   useEffect(() => {
@@ -573,6 +574,11 @@ function Popup() {
       applyLook(loaded);
       setSettings(loaded);
       setState({ ...s, isBrave: await detectBrave(s.isBrave) });
+      const resumed = await savedWizard(s.site);
+      if (resumed) {
+        setWizard(resumed);
+        setFixing(true);
+      }
       void send('lists/get', {})
         .then(setLists)
         .catch(() => undefined);
@@ -976,6 +982,7 @@ function Popup() {
           <Fix
             site={site}
             original={{ ...defaultProfile(settings), ...settings.siteProfiles[site] }}
+            saved={wizard}
             run={run}
             onReport={(fixedBy) =>
               void copyReport(fixedBy)
@@ -984,7 +991,10 @@ function Popup() {
                 )
                 .catch((e: unknown) => setError(String(e)))
             }
-            onClose={() => setFixing(false)}
+            onClose={() => {
+              setWizard(null);
+              setFixing(false);
+            }}
           />
         </section>
       )}

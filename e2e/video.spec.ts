@@ -399,7 +399,8 @@ test('SponsorBlock acts per category, undoes a skip and is asked only by hash pr
   }, SPONSORBLOCK_TEST_PORT);
   try {
     const dash = await dashboard(context, extensionId);
-    await dash.getByRole('switch', { name: /SponsorBlock/ }).click();
+    // On by default.
+    await expect(dash.getByRole('switch', { name: /SponsorBlock/ })).toBeChecked();
     await expect.poll(() => scriptIds(worker)).toContain('yt-skip');
     // All 12 categories can be set; self-promotion goes from automatic to off.
     await expect(dash.locator('label.field select')).toHaveCount(12);

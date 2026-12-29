@@ -2,6 +2,11 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.7.0
+
+- **YouTube sponsor bölümleri varsayılan olarak atlanır:** SponsorBlock artık yeni kurulumlarda açık; önceki sürümlerden gelenlerde de bir kez açılır (ayar sürümü 8). Sponsor, kanalın kendi tanıtımı ve "abone ol" hatırlatmaları kendiliğinden atlanır; giriş, kapanış ve önizleme için düğme çıkar. Her video için sponsor.ajay.app'e video kimliğinin SHA-256 özetinin yalnızca ilk 4 karakteri gider; sunucu IP adresini görür. Video › "YouTube sponsor bölümlerini atla (SponsorBlock)" ile kapatılabilir; güncellemeden sonra kapatılırsa kapalı kalır.
+- **"Sorunu bul" kaldığı adımı unutmaz:** sihirbaz bir katmanı kapatıp sayfayı yeniliyor, sonra sayfanın düzelip düzelmediğini soruyordu. Denemek için sayfaya tıklayınca açılır pencere kapanıyor, sihirbaz baştan başlıyordu; kapattığı katman ise kapalı kalıyordu. Her yeni denemede bir katman daha kapanıyor, son adımlara (gizlilik, video, ağ) hiç gelinmiyordu. Adım artık tarayıcı oturumu boyunca saklanıyor: pencereyi yeniden açınca aynı adımdan devam ediyor. "Kapat" ya da "Vazgeç ve geri al" kaydı siliyor.
+
 ## 6.6.0
 
 - **AX-Brain seçtiğiniz reklamlardan öğrenir:** öğe seçiciyle bir reklamı engellediğinizde AX-Brain reklamın götürdüğü siteyi (örneğin bir bahis ya da kampanya sayfası) ve reklamı sunan sunucuyu not eder. Aynı yere giden resimli afişler ve aynı sunucudan gelen reklam çerçeveleri, listeler onları tanımasa bile, başka sitelerde de kendiliğinden gizlenir. Sunucu 3 farklı sitede reklam olarak işaretlenirse ağ isteği de engellenir. Siteyi bozmamak için: çok yazı içeren ya da birçok siteye bağlantı veren kutulardan, sayfanın kendi sitesinden, yaklaşık 5.900 tanınmış siteden, giriş, ödeme ve ortak CDN alanlarından hiçbir şey öğrenilmez; yazı bağlantıları ve ekranın büyük kısmını kaplayan öğeler gizlenmez; reklam verenin kendi sitesinde hiçbir şey gizlenmez. Gizlenen her öğe AX-Brain'in geri alma bildirimiyle geri getirilebilir; AX-Brain'i bir sitede durdurmak orada gizlemeyi de durdurur. AX-Brain panelinde kaç alan adı öğrenildiği görünür ve "Hepsini unut" ile silinir. Gizli pencerelerde seçilen reklamlardan bir şey öğrenilmez.

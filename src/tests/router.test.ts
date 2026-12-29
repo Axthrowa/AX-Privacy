@@ -658,7 +658,7 @@ describe('router', () => {
   it('looks up sponsor segments only when SponsorBlock is on and the site is protected', async () => {
     const msg = { type: 'video/segments', videoId: 'dQw4w9WgXcQ' } as const;
     const yt = page('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-    const off = setup();
+    const off = setup({ video: { ...defaultSettings().video, sponsorSkip: false } });
     const none = { segments: [], channels: [] };
     await expect(off.route(msg, yt)).resolves.toEqual(none);
     expect(off.deps.sponsorSegments).not.toHaveBeenCalled();

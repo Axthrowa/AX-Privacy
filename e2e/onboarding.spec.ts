@@ -56,7 +56,7 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   const { port, server } = await startServer();
   const site = await context.newPage();
   await site.goto(`http://${SITE}:${port}/`);
-  const popup = await popupFor(context, worker, extensionId, site);
+  let popup = await popupFor(context, worker, extensionId, site);
   await expect(popup.locator('.site-domain')).toHaveText('nexus-test.example');
 
   await popup.getByText('Sayfa raporu ve sorun giderme').click();
@@ -68,6 +68,10 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   await expect
     .poll(async () => (await settings(worker)).siteProfiles['nexus-test.example'])
     .toMatchObject({ generic: false, network: true });
+  // Trying the page closes the popup; opening it again carries on from the same step.
+  await popup.close();
+  popup = await popupFor(context, worker, extensionId, site);
+  await expect(popup.getByText(`Adım 1/${total}:`)).toBeVisible();
 
   // Keep going until ad and tracker blocking is off too, the step before pausing.
   for (let at = 2; at < total; at++) {
@@ -82,7 +86,8 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   await popup.getByRole('button', { name: 'Kapat' }).click();
 
   // A second run skips the layer already off; undoing it puts the site back exactly as it was.
-  // The report section is still open from the first run.
+  // The popup was opened again, so the report section is closed.
+  await popup.getByText('Sayfa raporu ve sorun giderme').click();
   await popup.getByRole('button', { name: 'Bu sitede sorun var' }).click();
   await popup.getByRole('button', { name: 'Başla' }).click();
   for (let at = 2; at <= total - 1; at++) {

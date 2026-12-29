@@ -34,7 +34,7 @@ const ADDED_IN_V4 = ['ublock-resource-abuse'];
 const ADDED_IN_V6 = ['ax-compat'];
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
-  version: 7,
+  version: 8,
   autoUpdateLists: true,
   pauseUntil: {},
   enabled: true,
@@ -74,7 +74,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     nocookieEmbeds: false,
     adMute: false,
     adSpeedUp: false,
-    sponsorSkip: false,
+    sponsorSkip: true,
     sponsorModes: { ...DEFAULT_SPONSOR_MODES },
     sponsorChannels: [],
   },
@@ -196,12 +196,14 @@ export function normalizeSettings(raw: unknown): Settings {
         : '';
   const video = normalizeVideo(r.video);
   const privacy = normalizePrivacy(r.privacy);
+  // Version 8 skips sponsor segments for everyone; it was off unless chosen before.
+  if (typeof r.version === 'number' && r.version < 8) video.sponsorSkip = true;
   // Version 7 blocks third-party cookies for everyone; it was off unless chosen before.
   if (typeof r.version === 'number' && r.version < 7) privacy.blockThirdPartyCookies = true;
   // Version 5 turned the player layer on for everyone; it was an opt-in beta before.
   if (typeof r.version === 'number' && r.version < 5) video.genericPlayers = true;
   return {
-    version: 7,
+    version: 8,
     autoUpdateLists: bool(r.autoUpdateLists, d.autoUpdateLists),
     pauseUntil: Object.fromEntries(
       Object.entries(record(r.pauseUntil)).filter(

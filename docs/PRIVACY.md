@@ -1,6 +1,6 @@
 # AX Privacy — gizlilik
 
-Sürüm 6.6.0. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar tarayıcıdan çıkmaz.
+Sürüm 6.7.0. Hesap yok. Telemetri yok. Geçmiş, sekme adresleri ve sayaçlar tarayıcıdan çıkmaz.
 
 ## Tarayıcıda kalanlar
 
@@ -27,7 +27,7 @@ AX'in kendi sunucusu yoktur ve gezinme sırasında AX bir sunucuya istek atmaz. 
 
 | Ne                               | Ne gider                                                                                                            | Ne zaman                                        |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| SponsorBlock                     | Video kimliğinin SHA-256 özetinin ilk 4 karakteri                                                                   | Yalnızca siz açarsanız                          |
+| SponsorBlock                     | Video kimliğinin SHA-256 özetinin ilk 4 karakteri                                                                   | Varsayılan açık; Video sekmesinden kapatılır    |
 | Sizin eklediğiniz filtre listesi | O adresin kendisi; liste metni indirilir                                                                            | Ekleyince ve günde bir                          |
 | Paketle gelen listeler           | Listenin kendi sunucusu; yalnızca filtre metni indirilir, çerez ve referrer gönderilmez. Sunucu IP adresinizi görür | 12 saatte bir, kapatılabilir (Filtre listeleri) |
 

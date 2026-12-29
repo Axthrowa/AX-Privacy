@@ -28,26 +28,55 @@ export const stepsFor = (profile: SiteProfile) =>
 type Stage = { at: number } | { fixed: number } | { notAx: true };
 
 /**
+ * The wizard's place. The popup closes as soon as the user clicks the page to try it, so the step
+ * is kept for the browser session and the next popup on the same site picks it up.
+ */
+const WIZARD_KEY = 'fixWizard';
+export interface WizardState {
+  site: string;
+  /** The site as it was before the first step. */
+  before: SiteProfile;
+  stage: Stage;
+}
+
+export async function savedWizard(site: string | null): Promise<WizardState | null> {
+  const saved = (await chrome.storage.session.get(WIZARD_KEY))[WIZARD_KEY] as
+    WizardState | undefined;
+  return saved?.site === site ? saved : null;
+}
+
+/**
  * The breakage wizard: relaxes protection on one site a step at a time, reloads the tab and asks
  * whether the page works now. Whatever fixed it stays; "not fixed even with AX off" puts it all back.
  */
 export function Fix({
   site,
   original,
+  saved,
   run,
   onReport,
-  onClose,
+  onClose: close,
 }: {
   site: string;
   original: SiteProfile;
+  /** A run the popup closed on, to carry on from. */
+  saved: WizardState | null;
   /** Runs a change, then refreshes the popup and reloads the tab. */
   run(action: () => Promise<unknown>): Promise<void>;
   onReport(fixedBy: string): void;
   onClose(): void;
 }) {
-  const [stage, setStage] = useState<Stage | null>(null);
+  const [stage, show] = useState<Stage | null>(saved?.stage ?? null);
   // The site as it was when the wizard opened; later renders get the relaxed profile.
-  const [before] = useState(original);
+  const [before] = useState(saved?.before ?? original);
+  const setStage = (next: Stage) => {
+    show(next);
+    void chrome.storage.session.set({ [WIZARD_KEY]: { site, before, stage: next } });
+  };
+  const onClose = () => {
+    void chrome.storage.session.remove(WIZARD_KEY);
+    close();
+  };
   const steps = stepsFor(before);
   const apply = (i: number) =>
     run(async () => {
@@ -145,8 +174,8 @@ export function Fix({
           ? L('AX bu sitede tamamen duraklatıldı.', 'AX is fully paused on this site.')
           : L(`Yalnızca ${step?.name ?? ''} kapatıldı.`, `Only ${step?.name ?? ''} is off.`)}{' '}
         {L(
-          'Sayfa yenilendi. Şimdi düzgün çalışıyor mu?',
-          'The page was reloaded. Does it work now?',
+          'Sayfa yenilendi. Şimdi düzgün çalışıyor mu? Denemek için sayfaya tıklayabilirsiniz; bu pencereyi yeniden açınca aynı adımdan devam eder.',
+          'The page was reloaded. Does it work now? Click the page to try it; open this window again to carry on from this step.',
         )}
       </p>
       <div className="row">

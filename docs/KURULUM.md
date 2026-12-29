@@ -1,9 +1,9 @@
 # Kurulum
 
-Sürüm 6.6.0. Mağaza paketi yoktur. Zip’ler `npm run build` ardından `npm run pack` ile `dist/` içine yazılır:
+Sürüm 6.7.0. Mağaza paketi yoktur. Zip’ler `npm run build` ardından `npm run pack` ile `dist/` içine yazılır:
 
-- `dist/ax-privacy-6.6.0-chrome.zip` — Chromium 121 ve üstü (Brave, Chrome, Edge)
-- `dist/ax-privacy-6.6.0-firefox.zip` — Firefox 140 ve üstü (Android 142 ve üstü)
+- `dist/ax-privacy-6.7.0-chrome.zip` — Chromium 121 ve üstü (Brave, Chrome, Edge)
+- `dist/ax-privacy-6.7.0-firefox.zip` — Firefox 140 ve üstü (Android 142 ve üstü)
 
 Zip’i açın. `manifest.json` klasörün içinde durmalı.
 
@@ -26,4 +26,4 @@ Android ve mağaza yayını bu pakette yoktur.
 
 ## İlk açılış
 
-Koruma açıktır. Çerez bildirimi reddi, canvas ve ses parmak izi gürültüsü, GPC, bağlantı temizleme, YouTube ve Twitch reklam kalkanı ve "Sponsorlu" işaretleme açıktır. Üçüncü taraf çerez silme, üçüncü taraf betik engeli, reklamı sessize alma ve SponsorBlock kapalıdır. Liste metinleri paketin içindedir; kurulumdan yaklaşık bir dakika sonra listelerin güncel hâli bir kez indirilir, sonra 12 saatte bir. Bunu panelde Listeler sekmesinden kapatabilirsiniz.
+Koruma açıktır. Çerez bildirimi reddi, canvas ve ses parmak izi gürültüsü, GPC, bağlantı temizleme, YouTube ve Twitch reklam kalkanı, "Sponsorlu" işaretleme ve SponsorBlock ile sponsor bölümü atlama açıktır. Üçüncü taraf çerez silme, üçüncü taraf betik engeli ve reklamı sessize alma kapalıdır. Liste metinleri paketin içindedir; kurulumdan yaklaşık bir dakika sonra listelerin güncel hâli bir kez indirilir, sonra 12 saatte bir. Bunu panelde Listeler sekmesinden kapatabilirsiniz.

@@ -105,7 +105,7 @@ export interface Api {
   'ui/set': { req: { ui: Partial<UiSettings> }; res: Settings };
   /** Whether the icon shows how much was blocked. */
   'badge/set': { req: { count: boolean }; res: Settings };
-  /** Sponsor segments of a YouTube video; empty unless the user turned SponsorBlock on. */
+  /** Sponsor segments of a YouTube video; empty while SponsorBlock is off. */
   'video/segments': { req: { videoId: string }; res: SegmentPlan };
   /** YouTube showed its ad blocker warning in this tab; the tab backs off. Only counted. */
   'video/warned': { req: NoPayload; res: null };

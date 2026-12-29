@@ -5,7 +5,7 @@ import { L } from '../shared/i18n.ts';
 import { channelKey, SPONSOR_LABELS } from '../shared/sponsor.ts';
 import type { PlanSegment } from '../shared/types.ts';
 
-// YouTube, opt-in. Acts on SponsorBlock segments by the mode the user chose per category: marks
+// YouTube, on by default. Acts on SponsorBlock segments by the mode the user chose per category: marks
 // them on the timeline, offers a button, or skips / mutes on its own with an undo. Each segment is
 // acted on once per page view; seeking back into one plays it. The background looks segments up by
 // hash prefix, so the video ID is not sent anywhere, and nothing here is reported back.
