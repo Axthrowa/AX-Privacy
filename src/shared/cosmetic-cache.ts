@@ -15,6 +15,20 @@ export function domKey(hostname: string, f: Features): string {
   return `${CACHE_PREFIX}${hostname}/${fastHash(all)}`;
 }
 
+/**
+ * The host a frame's hiding is stored under. It also depends on the site around the frame (hiding may
+ * be off there), so frames are stored per top host; null when that is unknown, and nothing is cached.
+ */
+export function storedHost(
+  hostname: string,
+  isTop: boolean,
+  topHostname: string | null,
+): string | null {
+  if (!hostname) return null;
+  if (isTop) return hostname;
+  return topHostname ? `${topHostname}>${hostname}` : null;
+}
+
 export interface CachedStyle<Rule> {
   css: string;
   extended: Rule[];

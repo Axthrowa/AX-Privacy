@@ -1,5 +1,5 @@
 import { parse } from 'tldts';
-import { CACHE_PREFIX, domKey, startKey } from '../shared/cosmetic-cache.ts';
+import { CACHE_PREFIX, domKey, startKey, storedHost } from '../shared/cosmetic-cache.ts';
 import { SITE_INFO_PREFIX } from '../engines/brain/local.ts';
 import { markKey, MARK_PREFIX, type PageMark } from '../shared/page-mark.ts';
 import type { DomFeatures } from '../shared/messages.ts';
@@ -40,15 +40,22 @@ export async function rememberMark(url: string, mark: PageMark): Promise<void> {
   await chrome.storage.local.set({ [markKey(origin)]: mark });
 }
 
+/** The host the sending frame's results are stored under, as the page reads them; null: not stored. */
+export function cacheHost(ctx: Pick<SenderContext, 'url' | 'tabUrl' | 'frameId'>): string | null {
+  const top = ctx.tabUrl ? page(ctx.tabUrl).hostname || null : null;
+  return storedHost(page(ctx.url).hostname, ctx.frameId === 0, top);
+}
+
 /** Keys carry the hostname, so pages in private windows are never remembered. */
 async function remember(
   ctx: SenderContext,
-  key: string,
+  key: (host: string) => string,
   entry: { css: string; extended: ExtendedRule[] },
 ) {
-  if (ctx.incognito) return;
+  const host = cacheHost(ctx);
+  if (ctx.incognito || host === null) return;
   if ((await chrome.storage.local.getBytesInUse()) > CACHE_MAX_BYTES) await clearCosmeticCache();
-  await chrome.storage.local.set({ [key]: entry });
+  await chrome.storage.local.set({ [key(host)]: entry });
 }
 
 /** USER origin so page `!important` rules cannot override hiding. */
@@ -82,7 +89,7 @@ export async function cosmeticStart(
   });
   const entry = active ? { css: styles, extended } : { css: '', extended: [] };
   await inject(ctx, entry.css);
-  await remember(ctx, startKey(page(ctx.url).hostname), entry);
+  await remember(ctx, startKey, entry);
   return entry.extended;
 }
 
@@ -107,6 +114,6 @@ export async function cosmeticDom(
   });
   const entry = active ? { css: styles, extended } : { css: '', extended: [] };
   await inject(ctx, entry.css);
-  await remember(ctx, domKey(page(ctx.url).hostname, features), entry);
+  await remember(ctx, (host) => domKey(host, features), entry);
   return entry.extended;
 }

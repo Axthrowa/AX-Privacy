@@ -16,18 +16,24 @@ import { db } from './filters.ts';
 
 let records: Promise<Map<string, TrackerRecord>> | null = null;
 const load = () =>
-  (records ??= db().then(async (d) => {
-    const m = new Map((await allTrackers(d)).map((r) => [r.domain, r]));
-    const dropped = prune(m, Date.now());
-    if (dropped.length) {
-      await saveTrackers(
-        d,
-        [],
-        dropped.map((r) => r.domain),
-      );
-    }
-    return m;
-  }));
+  (records ??= db()
+    .then(async (d) => {
+      const m = new Map((await allTrackers(d)).map((r) => [r.domain, r]));
+      const dropped = prune(m, Date.now());
+      if (dropped.length) {
+        await saveTrackers(
+          d,
+          [],
+          dropped.map((r) => r.domain),
+        );
+      }
+      return m;
+    })
+    .catch((e: unknown) => {
+      // A failed open is tried again by the next caller, not kept for the worker's life.
+      records = null;
+      throw e;
+    }));
 
 const dirty = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -38,10 +44,22 @@ async function flush(): Promise<void> {
   flushTimer = undefined;
   const m = await load();
   const dropped = prune(m, Date.now()).map((r) => r.domain);
-  const put = [...dirty].flatMap((d) => m.get(d) ?? []);
+  const domains = [...dirty];
   dirty.clear();
-  await saveTrackers(await db(), put, dropped);
+  try {
+    await saveTrackers(
+      await db(),
+      domains.flatMap((d) => m.get(d) ?? []),
+      dropped,
+    );
+  } catch {
+    // Still in memory: written with the next batch instead of lost when the worker sleeps.
+    for (const d of domains) if (m.has(d)) dirty.add(d);
+    flushLater();
+  }
 }
+const flushLater = () =>
+  (flushTimer ??= setTimeout(() => void flush().catch(() => undefined), FLUSH_MS));
 
 export async function learnedTrackers(): Promise<{ cookie: string[]; block: string[] }> {
   return learnedDomains((await load()).values());
@@ -118,7 +136,7 @@ async function record(
   let moved = false;
   for (const sig of signals) moved = observe(m, domain, site, sig, now) || moved;
   if (m.has(domain)) dirty.add(domain);
-  flushTimer ??= setTimeout(() => void flush(), FLUSH_MS);
+  flushLater();
   if (moved) hooks.changed();
 }
 
@@ -164,7 +182,7 @@ export async function forgetAdSite(site: string): Promise<void> {
   const { touched, changed } = unlearnAds(m, site);
   if (!touched.length) return;
   for (const d of touched) dirty.add(d);
-  flushTimer ??= setTimeout(() => void flush(), FLUSH_MS);
+  flushLater();
   if (changed) hooks?.changed();
 }
 

@@ -5,12 +5,11 @@ import {
   type AST,
 } from '@ghostery/adblocker-extended-selectors';
 import { decodeTokens, knownFeatures } from '../engines/adblock/generic-tokens.ts';
-import { domKey, startKey, type CachedStyle } from '../shared/cosmetic-cache.ts';
+import { domKey, startKey, storedHost, type CachedStyle } from '../shared/cosmetic-cache.ts';
 import { send } from '../shared/send.ts';
 // Walls asking to turn the ad blocker off go with the hiding.
 import './adblock-wall.ts';
-import { hostMatches } from '../shared/site.ts';
-import type { ExtendedRule, Settings } from '../shared/types.ts';
+import type { ExtendedRule } from '../shared/types.ts';
 
 declare global {
   /** Absent when custom rules or user lists exist: their words are not in the built table. */
@@ -49,7 +48,6 @@ function addExtended(rules: ExtendedRule[]): void {
   schedule();
 }
 
-/** The packaged word table, plus words from list updates that came after the package. */
 function topHost(): string | null {
   const origins = location.ancestorOrigins;
   try {
@@ -59,24 +57,13 @@ function topHost(): string | null {
   }
 }
 
-/** Scripts are excluded by a frame's own address, so a frame inside a paused site still gets here. */
-async function insideSiteWithoutHiding(): Promise<boolean> {
-  const top = topHost();
-  if (top === null) return false;
-  const { settings } = (await chrome.storage.local.get('settings')) as {
-    settings?: Partial<Settings>;
-  };
-  const off = Object.entries(settings?.siteProfiles ?? {})
-    .filter(([, profile]) => !profile.network)
-    .map(([site]) => site);
-  return [...(settings?.pausedSites ?? []), ...off].some((site) => hostMatches(top, site));
-}
-
-const hidingOff = insideSiteWithoutHiding();
+/**
+ * Scripts are excluded by a frame's own address, so a frame inside a site with hiding off still gets
+ * here. Its stored hiding is kept per top site, which the worker filled only where hiding is on.
+ */
+const host = storedHost(location.hostname, window === window.top, topHost());
 
 async function cached(key: string): Promise<CachedStyle<ExtendedRule> | undefined> {
-  // The worker answers these frames correctly, with nothing.
-  if (await hidingOff) return undefined;
   return (await chrome.storage.local.get(key))[key] as CachedStyle<ExtendedRule> | undefined;
 }
 
@@ -134,6 +121,7 @@ function applyStored(css: string, ask: () => Promise<unknown>): void {
   watchPage();
 }
 
+/** The packaged word table, plus words from list updates that came after the package. */
 async function wordTables(): Promise<Uint32Array[] | null> {
   if (!self.__nexusTokens) return null;
   const { genericTokensExtra: extra } = (await chrome.storage.local.get('genericTokensExtra')) as {
@@ -151,9 +139,7 @@ async function startMonitor(): Promise<void> {
       if (classes.length + ids.length + hrefs.length === 0) return;
       const pass = (async () => {
         const features = { classes, ids, hrefs };
-        const stored = location.hostname
-          ? await cached(domKey(location.hostname, features))
-          : undefined;
+        const stored = host ? await cached(domKey(host, features)) : undefined;
         if (stored) {
           applyStored(stored.css, () => send('cosmetic/dom', features));
           addExtended(stored.extended);
@@ -187,7 +173,7 @@ for (const type of ['click', 'auxclick', 'contextmenu'] as const) {
 }
 
 void (async () => {
-  const stored = location.hostname ? await cached(startKey(location.hostname)) : undefined;
+  const stored = host ? await cached(startKey(host)) : undefined;
   if (stored) {
     applyStored(stored.css, () => send('cosmetic/start', {}));
     return stored.extended;

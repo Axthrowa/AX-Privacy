@@ -5,6 +5,8 @@ const MAX_CACHED = 100;
 const CACHE_KEY = 'sponsorCache';
 /** After a failed lookup the API is left alone this long; videos just play. */
 const RETRY_AFTER_MS = 5 * 60_000;
+/** A server that hangs counts as down, so it is left alone too. */
+const TIMEOUT_MS = 10_000;
 
 /**
  * Session storage: kept while the service worker sleeps, never written to disk, gone when the
@@ -38,6 +40,7 @@ export async function sponsorSegments(videoId: string): Promise<Segment[]> {
     const res = await fetch(await segmentsUrl(videoId), {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.status === 404) segments = [];
     else if (res.ok) segments = segmentsFor(await res.json(), videoId);

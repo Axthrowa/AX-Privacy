@@ -2,6 +2,14 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.7.1
+
+- **Çerçeveler başka sitenin gizlemesini kullanmaz:** sayfa içindeki çerçevelerin (oynatıcı, yorum kutusu) gizleme sonucu yalnızca çerçevenin alan adıyla saklanıyordu. Bir sitede gizlemeyi kapatıp siteyi düzelttikten sonra aynı çerçeve başka bir sitede açılınca kayıt yeniden doluyor, ilk sitede gizleme geri geliyordu; Firefox'ta duraklatılmış sitelerin çerçevelerinde bile. Kayıt artık üstteki siteyle birlikte tutuluyor; üst site bilinmiyorsa çerçeve her seferinde arka plana soruyor.
+- **AX-Brain öğrendiklerini yazamazsa kaybetmez:** izleyici kayıtlarının diske yazılması başarısız olunca o kayıtlar bir daha denenmiyordu; şimdi sonraki yazmada tekrar deneniyor. Veritabanı bir kez açılamazsa da öğrenme, eklenti yeniden başlayana kadar durmuyor.
+- **SponsorBlock sunucusu yanıt vermezse beklemez:** istek 10 saniyede kesiliyor ve sunucu 5 dakika rahat bırakılıyor; önceden yanıt vermeyen sunucuya her video için yeni istek gidiyordu.
+- **Sıkı güvenlik politikalı sitelerde tekrar eden hata yok:** parmak izi gürültüsü, sayfanın politikası engellediğinde aynı sayfada yeniden denenmiyor; site her çalışan için yeni bir ihlal raporu almıyor.
+- Kullanılmayan bir sabit silindi; SponsorBlock önbelleği, 404 ve geri çekilme davranışı için test eklendi.
+
 ## 6.7.0
 
 - **YouTube sponsor bölümleri varsayılan olarak atlanır:** SponsorBlock artık yeni kurulumlarda açık; önceki sürümlerden gelenlerde de bir kez açılır (ayar sürümü 8). Sponsor, kanalın kendi tanıtımı ve "abone ol" hatırlatmaları kendiliğinden atlanır; giriş, kapanış ve önizleme için düğme çıkar. Her video için sponsor.ajay.app'e video kimliğinin SHA-256 özetinin yalnızca ilk 4 karakteri gider; sunucu IP adresini görür. Video › "YouTube sponsor bölümlerini atla (SponsorBlock)" ile kapatılabilir; güncellemeden sonra kapatılırsa kapalı kalır.

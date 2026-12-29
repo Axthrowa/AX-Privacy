@@ -16,13 +16,6 @@ export { looksLikeId };
  * video AX-Brain hid as an ad: ad servers the lists miss are learned the same way as trackers.
  */
 export type TrackerSignal = 'cookie' | 'id-param' | 'storage' | 'fingerprint' | 'ad';
-export const TRACKER_SIGNALS: readonly TrackerSignal[] = [
-  'cookie',
-  'id-param',
-  'storage',
-  'fingerprint',
-  'ad',
-];
 
 export interface TrackerRecord {
   /** Registrable domain of the third party. */

@@ -4,10 +4,12 @@
 // imports would break.
 
 const NativeXHR = XMLHttpRequest;
+/** The page's CSP forbids reading blobs: each try would only report another violation to the site. */
+let refused = false;
 
 function withPrefix(url: string | URL, code: string): string | URL {
   const href = String(url);
-  if (!href.startsWith('blob:')) return url;
+  if (refused || !href.startsWith('blob:')) return url;
   try {
     const xhr = new NativeXHR();
     xhr.open('GET', href, false);
@@ -20,6 +22,7 @@ function withPrefix(url: string | URL, code: string): string | URL {
     );
   } catch {
     // The site keeps working: the worker starts without the prefix.
+    refused = true;
     return url;
   }
 }
