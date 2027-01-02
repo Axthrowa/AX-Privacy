@@ -13,10 +13,17 @@ function resolved(base: string, url: string): string | null {
   }
 }
 
+/** Second labels that country suffixes register names under: `co.uk`, `com.tr`, `gov.tr`. */
+const SECOND_LEVEL = new Set(
+  'ac av bel biz co com dr edu gen go gob gov info k12 ltd mil ne net nic nom or org plc pol sch tsk'.split(
+    ' ',
+  ),
+);
+
 /**
- * shortcut: last two labels, three under a two-letter country suffix such as `co.uk`. This file runs
- * in every frame, so the 270 KB public suffix list stays out; a wrong answer only skips a popup block
- * on unusual suffixes. Upgrade if real popups get through on such a site.
+ * shortcut: last two labels, three under a known second level of a two-letter country suffix such as
+ * `co.uk`. This file runs in every frame, so the 270 KB public suffix list stays out; an unknown
+ * second level splits one site in two (same-site windows blocked). Upgrade if a site hits that.
  */
 function baseDomain(url: string): string | null {
   let u: URL;
@@ -30,7 +37,7 @@ function baseDomain(url: string): string | null {
   const labels = u.hostname.split('.');
   const tail = labels.at(-1) ?? '';
   const second = labels.at(-2) ?? '';
-  const take = tail.length === 2 && second.length <= 3 && labels.length > 2 ? 3 : 2;
+  const take = tail.length === 2 && SECOND_LEVEL.has(second) && labels.length > 2 ? 3 : 2;
   return labels.slice(-take).join('.');
 }
 

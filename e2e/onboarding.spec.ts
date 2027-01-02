@@ -53,6 +53,8 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   extensionId,
   worker,
 }) => {
+  // Fifteen rule rebuilds, some behind the list update a minute after install.
+  test.setTimeout(180_000);
   const { port, server } = await startServer();
   const site = await context.newPage();
   await site.goto(`http://${SITE}:${port}/`);
@@ -71,12 +73,13 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   // Trying the page closes the popup; opening it again carries on from the same step.
   await popup.close();
   popup = await popupFor(context, worker, extensionId, site);
-  await expect(popup.getByText(`Adım 1/${total}:`)).toBeVisible();
+  // A list update a minute after install can hold the rule rebuilds back for a while.
+  await expect(popup.getByText(`Adım 1/${total}:`)).toBeVisible({ timeout: 20_000 });
 
   // Keep going until ad and tracker blocking is off too, the step before pausing.
   for (let at = 2; at < total; at++) {
     await popup.getByRole('button', { name: 'Hayır, devam et' }).click();
-    await expect(popup.getByText(`Adım ${at}/${total}:`)).toBeVisible();
+    await expect(popup.getByText(`Adım ${at}/${total}:`)).toBeVisible({ timeout: 20_000 });
   }
   await expect
     .poll(async () => (await settings(worker)).siteProfiles['nexus-test.example'])
@@ -90,11 +93,12 @@ test('the breakage wizard relaxes one layer at a time and keeps what fixed it', 
   await popup.getByText('Sayfa raporu ve sorun giderme').click();
   await popup.getByRole('button', { name: 'Bu sitede sorun var' }).click();
   await popup.getByRole('button', { name: 'Başla' }).click();
+  await expect(popup.getByText(`Adım 1/${total - 1}:`)).toBeVisible();
+  // Each click acts on the step shown, so the next one waits until the step has moved on.
   for (let at = 2; at <= total - 1; at++) {
     await popup.getByRole('button', { name: 'Hayır, devam et' }).click();
+    await expect(popup.getByText(`Adım ${at}/${total - 1}:`)).toBeVisible({ timeout: 20_000 });
   }
-  // Each step rebuilds the rules, and the clicks above did not wait for them.
-  await expect(popup.getByText(`Adım ${total - 1}/${total - 1}:`)).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(async () => (await settings(worker)).pausedSites)
     .toContain('nexus-test.example');

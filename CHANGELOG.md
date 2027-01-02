@@ -2,6 +2,12 @@
 
 Eski sürümlerin ayrıntıları `docs/PHASE_*.md` dosyalarında. Plan maddelerinin durumu: `docs/V5_PLAN_STATUS.md`.
 
+## 6.7.2
+
+- **Uyarı sayfasında "yine de aç" yalnızca o siteyi açar:** engellenen bir siteye devam edilince o alan adı tarayıcı oturumu boyunca her türden istekte serbest kalıyordu; başka siteler de onun betiklerini ve çerçevelerini yükleyebiliyordu. Artık yalnızca sekmede sayfa olarak açılması ve kendi sayfalarındaki kendi dosyaları serbest.
+- **Kısa adlı ülke uzantılı sitelerde pencereler:** `www.gmx.de` ile `hilfe.gmx.de` gibi aynı sitenin alt alan adları farklı site sayılıyordu; sitenin kendi açtığı pencereler engellenebiliyor, alt alan adına yönlendirme geri çevriliyordu. Üç harfli ikinci ad yalnızca `co.uk`, `com.tr`, `gov.tr` gibi bilinen biçimlerde uzantı sayılıyor.
+- Aynı anda eklenen iki oturum kuralı (yerleşik içerik yükleme ve uyarıdan devam) aynı numarayı alıp birinin sessizce başarısız olması önlendi.
+
 ## 6.7.1
 
 - **Çerçeveler başka sitenin gizlemesini kullanmaz:** sayfa içindeki çerçevelerin (oynatıcı, yorum kutusu) gizleme sonucu yalnızca çerçevenin alan adıyla saklanıyordu. Bir sitede gizlemeyi kapatıp siteyi düzelttikten sonra aynı çerçeve başka bir sitede açılınca kayıt yeniden doluyor, ilk sitede gizleme geri geliyordu; Firefox'ta duraklatılmış sitelerin çerçevelerinde bile. Kayıt artık üstteki siteyle birlikte tutuluyor; üst site bilinmiyorsa çerçeve her seferinde arka plana soruyor.

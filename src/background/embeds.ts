@@ -1,4 +1,5 @@
 import { EMBED_ALLOW_PRIORITY, EMBED_HOSTS } from '../engines/core/control.ts';
+import { updateSession } from './session-rules.ts';
 
 /** Session rules that let click-to-load embeds through in one tab. */
 async function embedRules(): Promise<chrome.declarativeNetRequest.Rule[]> {
@@ -17,11 +18,12 @@ export async function embedsLoaded(tabId: number): Promise<boolean> {
 export async function loadEmbeds(tabId: number): Promise<void> {
   if (await embedsLoaded(tabId)) return;
   const open = new Set((await chrome.tabs.query({})).map((t) => t.id));
-  const stale = (await embedRules()).filter((r) => !r.condition.tabIds?.some((t) => open.has(t)));
-  const all = await chrome.declarativeNetRequest.getSessionRules();
-  const id = all.reduce((max, r) => Math.max(max, r.id), 0) + 1;
-  await chrome.declarativeNetRequest.updateSessionRules({
-    removeRuleIds: stale.map((r) => r.id),
+  await updateSession((all, id) => ({
+    removeRuleIds: all
+      .filter(
+        (r) => r.priority === EMBED_ALLOW_PRIORITY && !r.condition.tabIds?.some((t) => open.has(t)),
+      )
+      .map((r) => r.id),
     addRules: [
       {
         id,
@@ -34,5 +36,5 @@ export async function loadEmbeds(tabId: number): Promise<void> {
         },
       },
     ],
-  });
+  }));
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   callersOf,
   isAccountLabel,
+  isForeignPopup,
   isLinkHijack,
   isScriptLink,
   isSignInLabel,
@@ -286,6 +287,18 @@ describe('isTabUnderRedirect', () => {
     expect(isTabUnderRedirect(page, 'https://accounts.google.com/signin', null)).toBe(false);
     expect(isTabUnderRedirect(page, 'https://sso.example/oauth2/authorize?x=1', null)).toBe(false);
     expect(isTabUnderRedirect(page, 'https://www.paypal.com/checkoutnow', out)).toBe(false);
+  });
+});
+
+describe('same site under a country suffix', () => {
+  it('keeps subdomains of short names together, and co.uk-style names apart', () => {
+    expect(isForeignPopup('https://www.gmx.de/', 'https://hilfe.gmx.de/x')).toBe(false);
+    expect(
+      isLinkHijack('https://www.zdf.de/', 'https://mediathek.zdf.de/y', 'https://www.zdf.de/x'),
+    ).toBe(false);
+    expect(isForeignPopup('https://www.bbc.co.uk/', 'https://account.bbc.co.uk/')).toBe(false);
+    expect(isForeignPopup('https://a.co.uk/', 'https://b.co.uk/')).toBe(true);
+    expect(isForeignPopup('https://www.ntv.com.tr/', 'https://ads.example.com.tr/')).toBe(true);
   });
 });
 

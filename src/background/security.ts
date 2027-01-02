@@ -5,6 +5,7 @@ import type { Settings } from '../shared/types.ts';
 import { hostMatches } from '../shared/site.ts';
 import { siteKey } from '../shared/url.ts';
 import { isPrivateTab } from './popup-guard.ts';
+import { updateSession } from './session-rules.ts';
 
 export const BLOCKED_PAGE = 'blocked.html';
 /** Above every filter rule (block 1, allow 2, important +10), below the control rules. */
@@ -35,25 +36,35 @@ export async function wasProceeded(url: string | null): Promise<boolean> {
   return host !== null && (await proceededHosts()).some((h) => hostMatches(host, h));
 }
 
-/** Lets one host load for the rest of the browser session, after an explicit click on the warning. */
-export async function proceed(url: string): Promise<void> {
+/**
+ * Lets one host open for the rest of the browser session, after an explicit click on the warning:
+ * as a page in a tab, and its own files on its own pages. Other sites still may not load it.
+ */
+export function proceed(url: string): Promise<void> {
   const host = httpHost(url);
-  if (!host) throw new Error(L('Geçersiz adres', 'Invalid address'));
-  if ((await proceededHosts()).includes(host)) return;
-  const rules = await chrome.declarativeNetRequest.getSessionRules();
-  const id = rules.reduce((max, r) => Math.max(max, r.id), 0) + 1;
-  await chrome.declarativeNetRequest.updateSessionRules({
-    addRules: [
-      {
-        id,
-        priority: PROCEED_PRIORITY,
-        action: { type: 'allow' },
-        condition: {
-          requestDomains: [host],
-          resourceTypes: [...ALL_TYPES] as chrome.declarativeNetRequest.ResourceType[],
-        },
-      },
-    ],
+  if (!host) return Promise.reject(new Error(L('Geçersiz adres', 'Invalid address')));
+  return updateSession((rules, id) => {
+    const known = rules.some(
+      (r) => r.priority === PROCEED_PRIORITY && r.condition.requestDomains?.includes(host),
+    );
+    if (known) return null;
+    const allow = (ruleId: number, condition: chrome.declarativeNetRequest.RuleCondition) => ({
+      id: ruleId,
+      priority: PROCEED_PRIORITY,
+      action: { type: 'allow' as chrome.declarativeNetRequest.RuleActionType },
+      condition: { requestDomains: [host], ...condition },
+    });
+    return {
+      addRules: [
+        allow(id, { resourceTypes: ['main_frame' as chrome.declarativeNetRequest.ResourceType] }),
+        allow(id + 1, {
+          initiatorDomains: [host],
+          resourceTypes: ALL_TYPES.filter(
+            (t) => t !== 'main_frame',
+          ) as chrome.declarativeNetRequest.ResourceType[],
+        }),
+      ],
+    };
   });
 }
 
